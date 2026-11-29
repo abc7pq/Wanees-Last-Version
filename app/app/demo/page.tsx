@@ -987,15 +987,15 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
   // plan back from the server first. The confirmation appears only when the database has it.
   const confirmPlanInCall = async (): Promise<{ saved: boolean; note: string }> => {
     if (!itineraryRef.current?.stops.length) return { saved: false, note: "ما فيه خطة مبنية بعد" };
-    if (modeRef.current !== "durable") { setCallStage({ kind: "saved" }); return { saved: true, note: "الخطة في صفحة مساري" }; }
+    if (modeRef.current !== "durable") { setCallStage({ kind: "plan", confirmed: true }); return { saved: true, note: "الخطة في صفحة مساري، والشاشة تعرض مساره على الخريطة" }; }
     setCallConfirmBusy(true);
     try {
       const current = (await durableRequest(`/api/v1/events/${encodeURIComponent(eventSlug)}/itinerary`)).data;
       if (!current?.itinerary?.stops?.length) throw new Error("PLAN_NOT_SAVED");
       adoptPlanFromReply(current);
-      setCallStage({ kind: "saved" });
+      setCallStage({ kind: "plan", confirmed: true });
       trackDurable(eventSlug, "activity_viewed");
-      return { saved: true, note: "الخطة محفوظة في صفحة مساري (جدوله)، ويقدر يعدّلها أي وقت. اعرض عليه تبدأ توجيهه لأول محطة." };
+      return { saved: true, note: "اعتمد الخطة؛ محفوظة في جدوله ويقدر يعدّلها أي وقت، والشاشة تعرض مساره على الخريطة الآن. اعرض عليه تبدأ توجيهه لأول محطة." };
     } catch {
       showToast("ما قدرت أتأكد من حفظ الخطة الآن. جرّب مرة ثانية.");
       return { saved: false, note: "تعذر التحقق من حفظ الخطة؛ لا تقل إنها أُضيفت. اطلب منه يحاول مرة ثانية." };
@@ -1019,7 +1019,7 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
     }
     if (callStage.kind === "plan" && !callStage.confirmed && yes) {
       const result = await confirmPlanInCall();
-      return { text: result.saved ? "أضفت لك الخطة بصفحة جدولك، وتقدر تعدل عليها بأي وقت. تبي أبدأ أوجهك لأول محطة؟" : "ما قدرت أتأكد من حفظ الخطة الحين، جرّب مرة ثانية." };
+      return { text: result.saved ? "اعتمدتها لك، وهذا مسارك على الخريطة. تبي أبدأ أوجهك لأول محطة؟" : "ما قدرت أتأكد من حفظ الخطة الحين، جرّب مرة ثانية." };
     }
     if (callStage.kind === "saved" && yes && !isPitch) {
       void startCallNav();
@@ -1033,9 +1033,10 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
   const noteCallReply = (data: { intent?: string; itinerary?: Itinerary | null; proposal?: { id?: string } | null; directions?: ChatDirections | null; sources?: AssistantSource[]; mapView?: MapView }) => {
     if (data.mapView) { displayAssistantMap(data.mapView, true); return; }
     if (data.proposal?.id) { setCallStage({ kind: "proposal" }); return; }
-    // v9: a plan that comes with no proposal is already the visitor's active plan (the engine stored it), so
-    // it shows as saved, with its map, without asking. A change to a started visit arrives as a proposal above.
-    if (data.itinerary) { setCallStage({ kind: "plan", confirmed: true }); return; }
+    // The engine stores a plan when it builds it. In the call the visitor first sees it as a schedule and
+    // adopts it (a tap, «تمام», or confirm_plan); only then does the screen show the route on the map. A plan
+    // that comes back on any other turn (it was adopted already) goes straight to the map.
+    if (data.itinerary) { setCallStage({ kind: "plan", confirmed: data.intent !== "build" }); return; }
     const cards = ["search", "location", "alternatives", "schedule"].includes(data.intent ?? "") && Array.isArray(data.sources)
       ? data.sources.filter((source) => source?.id && source?.name).slice(0, 3) : [];
     // Several options («وش فيه عروض؟») are shown side by side even when the reply also names the nearest
@@ -2526,7 +2527,7 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
             }}
             onStop={isPitch ? null : (stop) => void startCallNav(stop.actId, stop.name)}
             onSimulate={() => { if (callRoute) showDirectionsOnMap(callRoute, { fix: null, simulate: true, inCall: true }); }}
-            onConfirmPlan={() => void confirmPlanInCall().then((result) => { if (result.saved) realtimeCallRef.current?.notify("أضفت لك الخطة بصفحة جدولك، وتقدر تعدل عليها بأي وقت."); })}
+            onConfirmPlan={() => void confirmPlanInCall().then((result) => { if (result.saved) realtimeCallRef.current?.notify("اعتمدت الخطة، وهذا مساره على الخريطة الآن."); })}
             onOpenPlan={() => minimizeCall("itinerary")}
             onProposal={(decision) => void resolveReplanProposal(decision)}
           />

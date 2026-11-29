@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 // The approved call design, end to end, on the browser-speech call (no model key needed): the visitor
-// says one sentence, the engine picks and saves the plan (persona v9: no approval step for a first plan),
-// the call shows it as a schedule with its route map, the database has it, and «عرض جدولي» opens مساري
-// with the call still running.
+// says one sentence, the engine picks and saves the plan, the call shows it as a schedule, the visitor adopts
+// it and the route map takes the schedule's place, the database has it, and «عرض جدولي» opens مساري with the
+// call still running.
 const visitor = process.env.WANEES_BASE_URL ?? "http://127.0.0.1:3100";
 const slug = "boulevard-world-demo";
 
@@ -59,9 +59,11 @@ test("a call plans from one sentence, shows the saved plan with its map, and kee
   const stops = call.getByRole("list", { name: "محطات الخطة" });
   await expect(stops).toBeVisible();
   expect(await stops.getByRole("listitem").count()).toBeGreaterThan(1);
-  // The route map comes with the schedule, without asking, and the plan is already the visitor's.
+  // The schedule comes first, without the map; adopting it shows the route on the map in its place.
+  await expect(call.getByRole("region", { name: "خريطة مسارك" })).toHaveCount(0);
+  await call.getByRole("button", { name: "اعتمد المسار وورّني على الخريطة" }).click();
   await expect(call.getByRole("region", { name: "خريطة مسارك" })).toBeVisible();
-  await expect(call.getByRole("button", { name: "أضيف الخطة إلى جدولي" })).toHaveCount(0);
+  await expect(stops).toHaveCount(0);
   await expect(call.getByRole("button", { name: "عرض جدولي" })).toBeVisible();
   // «Saved» stands on the stored plan, not on the words.
   const stored = await page.evaluate(async (event) => {

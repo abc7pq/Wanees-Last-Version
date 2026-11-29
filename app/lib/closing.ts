@@ -2,6 +2,8 @@
 type Language = "ar" | "en";
 
 export const CLOSING_QUESTION = { ar: "تبي أعدّل شي أو تبي شي ثاني؟", en: "Want me to change anything, or anything else?" } as const;
+/** In a call a fresh plan is shown as a schedule and adopted first; the route map follows the adoption. */
+export const ADOPT_QUESTION = { ar: "أعتمده لك؟", en: "Shall I set it as your plan?" } as const;
 
 /** Did this assistant turn ask whether the visitor needs anything else? */
 export function askedClosingQuestion(text: string | undefined) {

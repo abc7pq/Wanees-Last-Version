@@ -202,4 +202,4 @@ const TAG_PHRASE_AR: Record<string, string> = {
 };
 
 // The end of a conversation lives in closing.ts (also used by the live call, without the planner).
-export { CLOSING_QUESTION, askedClosingQuestion, isClosingAnswer, isGoodbye, closingReply } from "./closing.ts";
+export { ADOPT_QUESTION, CLOSING_QUESTION, askedClosingQuestion, isClosingAnswer, isGoodbye, closingReply } from "./closing.ts";
