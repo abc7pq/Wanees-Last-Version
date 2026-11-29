@@ -1933,3 +1933,12 @@ html:has(dialog[open].bottom-sheet) { overflow: hidden; }
   font: inherit; font-size: var(--fs-14); font-weight: 700; cursor: pointer;
 }
 .theme-choice button[aria-checked="true"] { border-color: var(--purple); background: var(--surface-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--purple); }
+
+/* رمز الدخول للعرض (/demo-access) */
+.demo-access-form { display: grid; gap: 10px; text-align: start; }
+.demo-access-form label { font-weight: 600; }
+.demo-access-form input[type="password"] { min-height: 54px; padding: 10px 16px; border-radius: 16px; border: 1.5px solid var(--line, #d9d2f0); background: var(--surface, #fff); color: inherit; font: inherit; font-size: 22px; letter-spacing: 0.3em; text-align: center; direction: ltr; }
+.demo-access-form input[type="password"]:focus-visible { outline: 3px solid var(--brand-violet); outline-offset: 2px; }
+.demo-access-form input[aria-invalid="true"] { border-color: #d92d20; }
+.demo-access-error { margin: 0; color: #b42318; font-weight: 600; }
+.demo-access-form .cta { width: 100%; }

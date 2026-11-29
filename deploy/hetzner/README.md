@@ -13,7 +13,7 @@ Place the unit files from `systemd/` in `/etc/systemd/system/`. Put the two site
 Keep `/etc/wanees/` root-only (`0700`) and its files root-owned (`0600`). Configure:
 
 - `runtime.env`: `DATABASE_URL`, a random `WANEES_RATE_LIMIT_SALT`, `WANEES_TRUSTED_PROXY_HOPS=1` (only Caddy is in front of the apps), `NEXT_PUBLIC_APP_URL=https://wanees.win`, `ADMIN_APP_URL=https://admin.wanees.win`, `WANEES_ORGANIZATION_SLUG=wanees-demo`, and `NEXT_TELEMETRY_DISABLED=1`.
-- `app.env`: `PORT=3100`.
+- `app.env`: `PORT=3100`. Optional `WANEES_DEMO_ACCESS_CODE` puts an access code in front of the demo page (see `docs/OPERATIONS_RUNBOOK.md`).
 - `admin.env`: `PORT=3200`. Optionally `WANEES_PUBLIC_DEMO_EMAIL` and `WANEES_PUBLIC_DEMO_PASSWORD` to show a demo login on the public login page; it is shown only for a read-only (`VIEWER`-only) account (see `docs/OPERATIONS_RUNBOOK.md`).
 - A separate bootstrap secret for `WANEES_OWNER_PASSWORD`. Supply it only to the initial seed, not the web processes. Leave `WANEES_LOCAL_DEMO`, `ADMIN_TOKEN`, and all clock overrides unset. `OPENAI_API_KEY` is optional; the deterministic assistant works without it, and setting it also enables the live voice call (OpenAI Realtime). `OPENAI_API_KEY_FALLBACK` (in `app.env`, optional) is a second key used when the first doesn't respond or is refused.
 - Optional visitor-side features (all off unless configured): Web Push (`WANEES_VAPID_*`, generate with `npm run push:keys`) and visitor registration with SMS verification (`WANEES_FEATURE_VISITOR_REGISTRATION=true`, `WANEES_SMS_PROVIDER=twilio` and the `TWILIO_*` values). Never set `WANEES_SMS_PROVIDER=test`, `WANEES_TEST_OTP_CODE` or `WANEES_ALLOW_TEST_SMS` on a server. See `.env.example`.

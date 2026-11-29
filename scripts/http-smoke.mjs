@@ -425,11 +425,26 @@ const foreign = await fetch(`${baseUrl}/api/v1/events/${eventSlug}/session`, {
 });
 const foreignBody = await foreign.json().catch(() => null);
 if (foreign.status !== 403 || foreignBody?.error?.code !== "ORIGIN_FORBIDDEN") throw new Error(`a foreign Origin must get 403 ORIGIN_FORBIDDEN, got ${foreign.status}`);
-const page = await fetch(`${baseUrl}/e/${eventSlug}`);
+// With WANEES_DEMO_ACCESS_CODE set, the demo page sits behind an access code: check the gate, then pass it.
+let page = await fetch(`${baseUrl}/e/${eventSlug}`, { redirect: "manual" });
+let gate = "off";
+const locationPath = (response) => { const value = response.headers.get("location"); return value ? (({ pathname, search }) => pathname + search)(new URL(value, baseUrl)) : ""; };
+if (page.status === 307 && locationPath(page).startsWith("/demo-access?")) {
+  const accessCode = process.env.WANEES_DEMO_ACCESS_CODE?.trim();
+  if (!accessCode) throw new Error("the demo page is behind an access code; set WANEES_DEMO_ACCESS_CODE for the smoke");
+  const wrong = await fetch(`${baseUrl}/api/demo-access`, { method: "POST", redirect: "manual", body: new URLSearchParams({ code: `${accessCode}x`, next: `/e/${eventSlug}` }) });
+  if (wrong.status !== 303 || !locationPath(wrong).includes("error=1") || wrong.headers.get("set-cookie")) throw new Error("a wrong access code must send the visitor back with an error and no cookie");
+  const entered = await fetch(`${baseUrl}/api/demo-access`, { method: "POST", redirect: "manual", body: new URLSearchParams({ code: accessCode, next: `/e/${eventSlug}` }) });
+  const accessCookie = (entered.headers.get("set-cookie") ?? "").split(";")[0];
+  if (entered.status !== 303 || locationPath(entered) !== `/e/${eventSlug}` || !accessCookie.startsWith("wanees_demo_access=")) throw new Error(`the right access code must set the access cookie and open the page, got ${entered.status}`);
+  page = await fetch(`${baseUrl}/e/${eventSlug}`, { redirect: "manual", headers: { cookie: accessCookie } });
+  gate = "passed";
+}
+if (page.status !== 200) throw new Error(`the event page must open, got ${page.status}`);
 const csp = page.headers.get("content-security-policy") ?? "";
 const nonce = csp.match(/'nonce-([A-Za-z0-9+/=]+)'/)?.[1];
 if (!nonce || !csp.includes("'strict-dynamic'") || /script-src[^;]*'unsafe-inline'/.test(csp)) throw new Error(`pages need a nonce-based script-src, got: ${csp}`);
 if (!(await page.text()).includes(`nonce="${nonce}"`)) throw new Error("the page's scripts must carry the response's nonce");
 
 await request(`/api/v1/events/${eventSlug}/session`, { method: "DELETE" });
-console.log(JSON.stringify({ event: eventSlug, secondEvent: secondEvent.body.data.eventSlug, sessionId: session.body.data.sessionId, itineraryId: itinerary.body.data.itineraryId, assistantIntent: assistant.body.data.intent, liveRevision: live.body.data.revision, replanMode: replan.body.data.mode, revocation: "passed", guestProfile: "passed", directions: "passed", position: "passed", returningGuest: "passed", linkCodes: "passed", originGuard: "passed", scriptNonce: "passed" }));
+console.log(JSON.stringify({ event: eventSlug, secondEvent: secondEvent.body.data.eventSlug, sessionId: session.body.data.sessionId, itineraryId: itinerary.body.data.itineraryId, assistantIntent: assistant.body.data.intent, liveRevision: live.body.data.revision, replanMode: replan.body.data.mode, revocation: "passed", guestProfile: "passed", directions: "passed", position: "passed", returningGuest: "passed", linkCodes: "passed", originGuard: "passed", scriptNonce: "passed", demoAccessGate: gate }));

@@ -19,6 +19,10 @@ All notable changes to WANEES. Dates are in Asia/Riyadh time.
 
 ## Unreleased
 
+### Access code for the demo page (2026-11-29)
+
+- `/e/boulevard-world-demo` can sit behind an access code: set `WANEES_DEMO_ACCESS_CODE` in the visitor app's environment and the page redirects to `/demo-access` («أدخل رمز الدخول») until the code is entered. The browser keeps a hash of the code in an HttpOnly cookie for 30 days; changing the code signs every browser out. Ten tries per address per minute. With no code set there is no gate (local development, CI). `WANEES_DEMO_ACCESS_EVENTS` lists other slugs to gate. Only the pages are gated, not the APIs (`app/lib/demo-access.ts`, `app/middleware.ts`).
+
 ### The guide decides: persona v9 (2026-11-29)
 
 - `wanees-agent-v9`: an experienced local guide who infers, decides, recommends, executes, lets the visitor change it, and closes. The first visit request builds and saves the plan as the guide's choice with its reason («اخترت لك جولة من 5، أولها «…» لأنها تناسب وقتك وميزانيتك»), never «وش تفضل؟». A change to a visit that has started is still a proposal the visitor approves.
