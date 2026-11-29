@@ -9,6 +9,7 @@ import { guardrailViolations } from "./agent-guardrails.ts";
 import { cleanModelText, groundingViolations, personaInstructions, prefersEnglish, primaryDraftName } from "./agent-persona.ts";
 import { TAG_LEXICON } from "../../packages/engine/src/tags.ts";
 import { mergeModelUnderstanding, type Understanding } from "./visitor-understanding.ts";
+import { fetchOpenAi, hasOpenAiKey } from "./openai-keys.ts";
 
 export interface ChatAction {
   action: (typeof chatActions)[number];
@@ -208,8 +209,7 @@ export function useLlmBreakerFor(visitorKey: string) {
 }
 
 async function openAiText(body: Record<string, unknown>, timeoutMs: number, model = fastModel()): Promise<string> {
-  const key = process.env.OPENAI_API_KEY?.trim();
-  if (!key || !isFeatureEnabled(FEATURE_FLAGS.llmAdapter)) return "";
+  if (!hasOpenAiKey() || !isFeatureEnabled(FEATURE_FLAGS.llmAdapter)) return "";
   const now = Date.now();
   const visitor = visitorBreakers.get(breakerScope.getStore() ?? "anonymous", now);
   if (!visitor.allow(now)) return "";
@@ -225,18 +225,16 @@ async function openAiText(body: Record<string, unknown>, timeoutMs: number, mode
     }
   };
   try {
-    const response = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(timeoutMs),
+    // The fallback key (OPENAI_API_KEY_FALLBACK) answers when the primary doesn't.
+    const response = await fetchOpenAi("https://api.openai.com/v1/responses", {
       body: JSON.stringify({
         model,
         reasoning: { effort: reasoningEffortFor(model) },
         store: false,
         ...body,
       }),
-    });
-    if (response.ok) {
+    }, timeoutMs);
+    if (response?.ok) {
       const result = responseSchema.safeParse(await response.json());
       settle(true);
       if (!result.success) return "";

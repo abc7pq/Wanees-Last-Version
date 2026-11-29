@@ -38,6 +38,12 @@ Found by real GPT-Live calls with simulated Saudi visitors (young father, grandm
   - A profile update says back the time and budget it used, and how the proposal fits them (stops, first stop, group cost).
   - «جوعانين والعيال طفشانين» gets the nearest restaurant plus a children's activity next to it.
   - Voice rules: give a conditional recommendation instead of a blocking question; delegate a location request without first asking where the visitor is; one to three short sentences; one holding phrase per request.
+- Fallback OpenAI key: `OPENAI_API_KEY_FALLBACK` (server-side only) answers when `OPENAI_API_KEY` doesn't respond (timeout, network error) or is refused (401/403, quota or rate limit 429, 5xx).
+  - It covers text replies (`lib/llm.ts`) and both voice-call setups (`createRealtimeClientSecret`, `createLiveSession`) through `fetchOpenAi` in `lib/openai-keys.ts`.
+  - A malformed request (other 4xx) doesn't switch keys.
+  - After a primary failure the fallback goes first for 60 s, then the primary is tried again.
+  - With both keys down the deterministic replies and the browser voice still work.
+  - Tests: `lib/openai-keys-test.mjs`.
 - Short and helpful, not chatty:
   - Before, call replies averaged 36 words and 3–5 sentences, with the opening time in 5 of 8 replies, unasked.
   - The greeting is now just «هلا والله، معك ونيس. وش أخدمك؟» (or «هلا من جديد…»). No venue story, plan recap or opening times.

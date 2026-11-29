@@ -4,6 +4,7 @@
 // التي تستدعي نفس المحرك الحتمي لنقطة /assistant.
 import { personaInstructions } from "./agent-persona.ts";
 import { FEATURE_FLAGS, isFeatureEnabled } from "./feature-flags.ts";
+import { fetchOpenAi, hasOpenAiKey } from "./openai-keys.ts";
 
 export const REALTIME_TOOLS = [
   {
@@ -72,7 +73,7 @@ export const REALTIME_DEFAULT_TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe";
 const REALTIME_REASONING_EFFORTS = new Set(["minimal", "low", "medium", "high"]);
 
 export function realtimeAvailable() {
-  return Boolean(process.env.OPENAI_API_KEY?.trim()) && isFeatureEnabled(FEATURE_FLAGS.llmAdapter);
+  return hasOpenAiKey() && isFeatureEnabled(FEATURE_FLAGS.llmAdapter);
 }
 
 export function realtimeModel() {
@@ -179,17 +180,13 @@ export function realtimeSessionConfig(instructions: string) {
 }
 
 export async function createRealtimeClientSecret(instructions: string): Promise<RealtimeSecret | null> {
-  const key = process.env.OPENAI_API_KEY?.trim();
-  if (!key || !realtimeAvailable()) return null;
+  if (!realtimeAvailable()) return null;
   const session = realtimeSessionConfig(instructions);
   try {
-    const response = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8_000),
+    const response = await fetchOpenAi("https://api.openai.com/v1/realtime/client_secrets", {
       body: JSON.stringify({ expires_after: { anchor: "created_at", seconds: 120 }, session }),
-    });
-    if (!response.ok) return null;
+    }, 8_000);
+    if (!response?.ok) return null;
     const data = await response.json() as { value?: unknown; expires_at?: unknown };
     if (typeof data.value !== "string" || !data.value) return null;
     return { clientSecret: data.value, expiresAt: Number(data.expires_at) || 0, model: session.model };
@@ -289,17 +286,13 @@ export type LiveSession = { answerSdp: string; sessionId: string | null; model: 
  * and only the SDP answer comes back. No key, ephemeral or permanent, reaches the browser.
  */
 export async function createLiveSession(input: { instructions: string; greeting: string; sdp: string; backendModel: string }): Promise<LiveSession | null> {
-  const key = process.env.OPENAI_API_KEY?.trim();
-  if (!key || !realtimeAvailable()) return null;
+  if (!realtimeAvailable()) return null;
   const session = liveSessionConfig(input.instructions, input.greeting, input.backendModel);
   try {
-    const response = await fetch("https://api.openai.com/v1/live/sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(10_000),
+    const response = await fetchOpenAi("https://api.openai.com/v1/live/sessions", {
       body: JSON.stringify({ session, transport: { type: "webrtc", sdp: input.sdp } }),
-    });
-    if (!response.ok) return null;
+    }, 10_000);
+    if (!response?.ok) return null;
     const data = await response.json() as { session?: { id?: unknown }; transport?: { sdp?: unknown } };
     if (typeof data.transport?.sdp !== "string" || !data.transport.sdp) return null;
     return { answerSdp: data.transport.sdp, sessionId: typeof data.session?.id === "string" ? data.session.id : null, model: session.model };
