@@ -19,6 +19,17 @@ All notable changes to WANEES. Dates are in Asia/Riyadh time.
 
 ## Unreleased
 
+### Persona v10: experience first (2026-11-30)
+
+- `wanees-agent-v10`: the v9 flow as one fixed sequence with no clarification or permission questions inside it (infer → pick → schedule and map on screen by themselves → one extra pick → one closing question → goodbye); no waiting filler («لحظة أشوف لك») or announced internal actions on any channel, text included; every zone treated as a whole world (activities, food, cafés, shops, photo corners) combined from the data only, with the visitor's remaining money and time in view; an inferred detail marked in one word; natural closing phrases («يعطيك العافية», «مع السلامة») end the conversation. Facts still come only from the engine.
+- «ولدي مهووس بالطيارات» now finds the activities tagged «طيران» (the live eval's aviation-child persona on Boulevard World used to get «غرندايزر»): the search maps the visitor's plane words to the catalog tag. The eval's Al Baik check now flags only a placed «البيك في منطقة…», not a reply that says it is not here.
+- `app/lib/agent-persona-test.mjs` checks every v10 rule on all three channels; the live eval's v9 behaviour checks (filler, preference questions, «ما أعرف», immersion, one closing question) still apply.
+
+### A tidier «مساري» and a smaller visitor page (2026-11-30)
+
+- «مساري»: each stop now shows its zone, length and price under its time; what WANEES said and assumed sits in one note under the title (with the mascot) instead of a stray paragraph above it; the offers fold sits after the plan's actions; the stop's «خيارات» button looks like a button.
+- `app/app/demo/page.tsx` split without changing behaviour: shared types in `app/app/demo/types.ts`, the session requests in `app/lib/visitor-session.ts`, formatting helpers in `app/lib/visitor-format.ts`, `Icon` and `StartScene` in `app/components/`, and the schedule in `app/components/ItineraryPanel.tsx` (the page keeps the state and passes it down).
+
 ### Access code for the demo page (2026-11-29)
 
 - `/e/boulevard-world-demo` can sit behind an access code: set `WANEES_DEMO_ACCESS_CODE` in the visitor app's environment and the page redirects to `/demo-access` («أدخل رمز الدخول») until the code is entered. The browser keeps a hash of the code in an HttpOnly cookie for 30 days; changing the code signs every browser out. Ten tries per address per minute. With no code set there is no gate (local development, CI). `WANEES_DEMO_ACCESS_EVENTS` lists other slugs to gate. Only the pages are gated, not the APIs (`app/lib/demo-access.ts`, `app/middleware.ts`).
