@@ -1,0 +1,404 @@
+/* ============================================================
+   WANEES visitor app — experience redesign (branch redesign-ux)
+   Loaded after globals.css. One place for the new start screen, the chat, the call and the
+   shared navigation bar. Brand colours and typefaces are the identity guide's; this layer only
+   calms them down: flatter gradients, softer shadows, less glow.
+   ============================================================ */
+
+/* ---------- calmer brand surfaces ---------- */
+.visitor-flow, .visitor-plan {
+  --grad: linear-gradient(135deg, #8a34f2 0%, #6220cf 100%);
+  --call-teal: #00796b; /* white text on it is 5.3:1 */
+  --call-night: #1d0b46;
+}
+.visitor-flow .cta, .visitor-plan .cta { box-shadow: 0 6px 16px rgba(74, 5, 166, 0.16); }
+.visitor-flow .cta:hover, .visitor-plan .cta:hover { transform: none; box-shadow: 0 8px 20px rgba(74, 5, 166, 0.2); filter: brightness(1.04); }
+:root:has(.visitor-flow, .visitor-plan) .aurora i { opacity: 0.28; }
+.visitor-plan .bubble.user { box-shadow: none; }
+
+/* ---------- illustrated tiles (activities, stops, places) ---------- */
+.activity-art {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 2; overflow: hidden;
+  border-radius: 14px; color-scheme: light;
+}
+.activity-art svg { width: 42%; height: auto; max-height: 70%; }
+.activity-art.has-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.activity-art.tone-violet { background: linear-gradient(145deg, #f1e9ff, #dfcdfb); color: #6a2bc9; }
+.activity-art.tone-pink { background: linear-gradient(145deg, #ffeaf3, #fbd0e3); color: #c2206f; }
+.activity-art.tone-orange { background: linear-gradient(145deg, #fff1df, #fddcb4); color: #b05a00; }
+.activity-art.tone-sky { background: linear-gradient(145deg, #e6f3ff, #cbe2fb); color: #1559c4; }
+.activity-art.tone-teal { background: linear-gradient(145deg, #e0f7f3, #c2ece5); color: #00705f; }
+.activity-art.tone-night { background: linear-gradient(145deg, #e8e2f6, #cfc4ea); color: #3d1a86; }
+
+/* ---------- «ابدأ مع ونيس» ---------- */
+.welcome-flow { display: flex; flex-direction: column; min-height: 100svh; padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+.welcome-flow[data-mode="chat"] { padding-bottom: 0; }
+.welcome-flow .app-topbar { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+.welcome-flow[data-mode="hub"] .app-topbar { display: none; }
+.start-hero { display: grid; justify-items: center; gap: 6px; text-align: center; padding: clamp(14px, 4svh, 40px) 0 4px; }
+.start-hero .start-logo { margin-bottom: 4px; }
+.start-hero .hero-badge { margin: 2px 0 4px; }
+.start-hero h1, .start-hub h2 { margin: 0; font-size: clamp(26px, 7vw, 32px); font-weight: 700; line-height: 1.3; color: var(--ink); }
+.start-tagline { max-width: 330px; margin: 0 auto; color: var(--ink-2); font-size: 15px; line-height: 1.75; text-align: center; }
+.start-mascot { height: clamp(120px, 24svh, 190px) !important; width: auto !important; margin: 6px auto 0 !important; display: block !important; }
+@media (max-height: 620px) { .start-mascot { height: 96px !important; } }
+.welcome-flow .welcome-actions {
+  width: min(100%, 460px); margin: 10px auto 0; padding: 0; gap: 10px;
+  background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none;
+}
+.start-choices { display: grid; gap: 12px; width: 100%; }
+.start-choice {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 78px; padding: 13px 16px;
+  border: 1px solid var(--line); border-radius: 22px; background: var(--surface); color: var(--ink);
+  font: inherit; text-align: start; cursor: pointer; box-shadow: var(--shadow-1);
+  transition: border-color var(--tr), transform var(--tr);
+}
+.start-choice:active { transform: scale(0.985); }
+.start-choice:disabled { opacity: 0.6; cursor: wait; }
+.start-choice-icon { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; color: #fff; background: var(--grad); }
+.start-choice.is-call .start-choice-icon { background: var(--call-teal); }
+.start-choice.is-call { background: light-dark(#f2fbf9, rgba(0, 229, 198, 0.08)); border-color: var(--teal-line); }
+.start-choice.is-chat { background: light-dark(#f8f4ff, rgba(142, 43, 255, 0.12)); border-color: light-dark(#e2d5fb, rgba(202, 164, 255, 0.3)); }
+.start-choice-text { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.start-choice-text b { font-size: 17px; font-weight: 700; }
+.start-choice-text small { color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+.start-choice-go { color: var(--ink-3); display: inline-flex; }
+.welcome-flow .quiet-action { border: 0; background: transparent; min-height: 44px; font-weight: 500; color: var(--ink-2); }
+.welcome-flow .welcome-operator { font-size: 13px; }
+
+/* chat way in: a short conversation, then the message box */
+.start-chat { display: grid; gap: 10px; padding: 12px 0 6px; flex: 1; align-content: start; }
+.chat-row { display: flex; align-items: flex-end; gap: 8px; }
+.chat-row .bubble { margin: 0; text-align: start; font-size: 15px; line-height: 1.8; max-width: 100%; }
+.chat-row .bubble b { display: block; }
+.welcome-flow[data-mode="chat"] .welcome-actions { margin-top: auto; }
+.chat-avatar { overflow: hidden; background: #fff; border: 1px solid var(--line); width: 34px; height: 34px; flex: none; }
+.chat-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* home tab during a visit */
+.home-panel[data-view="hub"] { display: block; }
+.home-panel[hidden] { display: none !important; }
+.start-hub { display: grid; justify-items: center; gap: 8px; width: min(100%, 460px); margin: 6px auto 0; text-align: center; }
+.start-hub .start-choices { margin-top: 10px; }
+.start-hub .start-mascot { height: clamp(96px, 17svh, 150px) !important; }
+.visitor-plan:not([data-wide="true"]) .home-panel[data-view="hub"] { padding-bottom: 12px; }
+.start-next {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; margin-top: 4px; padding: 10px 14px 10px 16px;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
+}
+.start-next .activity-art { border-radius: 12px; aspect-ratio: 1; }
+.start-next span { display: grid; min-width: 0; }
+.start-next small { color: var(--ink-3); font-size: 12px; }
+.start-next b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-next > span:last-child { color: var(--purple); font-weight: 700; font-size: 15px; }
+
+/* ---------- chat ---------- */
+.visitor-plan .chat-screen { margin-top: 10px; padding: 12px; }
+.chat-screen .chat-header { flex-wrap: nowrap; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.chat-screen .chat-header h2 { font-size: 16px; margin: 0; line-height: 1.4; }
+.chat-screen .chat-header > div { flex: 1; }
+.chat-screen .chat-header small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-back { flex: none; }
+.chat-screen .voice-call-btn { flex: none; min-height: 44px; padding-inline: 14px; border: 0; background: var(--call-teal); color: #fff; font-size: 13px; }
+.chat-screen .voice-call-btn:hover { background: var(--call-teal); filter: brightness(1.06); }
+.visitor-plan .chat-screen .chat-log { min-height: min(46dvh, 420px); max-height: min(58dvh, 560px); gap: 10px; padding: 12px 2px; }
+.chat-screen .bubble { font-size: 15px; }
+.chat-screen .bubble.has-cards { max-width: 100%; }
+.chat-screen .bubble.agent { box-shadow: none; }
+
+.chat-cards { display: flex !important; gap: 10px; overflow-x: auto; scrollbar-width: none; margin: 10px -4px 0; padding: 2px 4px 6px; scroll-snap-type: x proximity; }
+.chat-cards::-webkit-scrollbar { display: none; }
+.chat-card { flex: 0 0 168px; display: grid !important; align-content: start; gap: 4px; scroll-snap-align: start; }
+.chat-cards .chat-card > button:first-child {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: start; align-content: start; height: 100%;
+  padding: 8px; border-radius: 16px; text-align: start;
+}
+.chat-cards .chat-card > button:first-child > span:not(.activity-art) { font-weight: 700; font-size: 14px; line-height: 1.5; }
+.chat-cards .chat-card small { white-space: normal; font-size: 12px; line-height: 1.6; }
+.chat-cards .chat-card .directions-link { justify-self: start; min-height: 36px; }
+
+.chat-plan { display: grid; gap: 8px; margin-top: 10px; }
+.chat-plan-saved {
+  display: inline-flex; align-items: center; gap: 6px; justify-self: start; margin: 0; padding: 5px 12px; border-radius: 999px;
+  background: var(--teal-wash); color: var(--teal-ink); border: 1px solid var(--teal-line); font-size: 13px; font-weight: 600;
+}
+.chat-plan-stops { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; list-style: none; margin: 0 -4px; padding: 2px 4px; }
+.chat-plan-stops::-webkit-scrollbar { display: none; }
+.chat-plan-stops li { flex: 0 0 112px; display: grid; gap: 3px; align-content: start; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.chat-plan-stops b { font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.chat-plan-stops small { display: inline-flex; align-items: center; gap: 4px; justify-self: start; color: var(--ink-3); font-size: 12px; }
+.chat-plan-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-plan-actions button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--chip-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+
+.visitor-plan .chat-screen .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-block: 8px; }
+.visitor-plan .chat-screen .chips::-webkit-scrollbar { display: none; }
+.visitor-plan .chat-screen .chips button { flex: none; white-space: nowrap; box-shadow: none; }
+.chat-screen .composer { gap: 6px; }
+.visitor-plan .composer .composer-tool {
+  flex: none; width: 44px; height: 44px; min-width: 44px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: var(--surface-2); color: var(--purple); box-shadow: none; cursor: pointer;
+}
+.visitor-plan .composer .composer-tool[aria-pressed="true"] { background: #7a35e6; color: #fff; }
+.chat-screen .composer input { flex: 1; min-width: 0; }
+
+/* ---------- navigation bar (same on every main screen) ---------- */
+.bottom-nav { box-shadow: 0 -2px 14px rgba(45, 27, 79, 0.05); padding-top: 4px; }
+.bottom-nav-item { font-weight: 500; color: var(--ink-3); border-radius: 12px; }
+.bottom-nav-item[aria-current="page"] { background: transparent; color: var(--purple); font-weight: 700; }
+.bottom-nav-item[aria-current="page"] .bottom-nav-icon { background: var(--surface-2); }
+.bottom-nav-icon { padding: 3px 14px; border-radius: 999px; transition: background var(--tr); }
+
+/* engine cards (A2UI) in the chat: a picture beside each activity or place */
+.chat-screen .a2ui-card { border-radius: 16px; padding: 10px; }
+.chat-screen .a2ui-card.has-art { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 10px; align-items: start; }
+.chat-screen .a2ui-card.has-art > .activity-art { aspect-ratio: 1; border-radius: 12px; }
+.chat-screen .a2ui-button.is-primary { background: var(--grad); }
+
+/* ---------- closer to the reference screens ---------- */
+/* The home tab (start hub and chat) is a full screen of its own on phones: the visit's status bar stays on the other tabs. */
+@media (max-width: 1023px) {
+  /* The brand row and the event name (the page's h1) stay; only the status pills step aside. */
+  .visitor-plan:not([data-wide="true"]):has(#visitor-panel-assistant:not([hidden])) > .topbar .topbar-actions,
+  .visitor-plan:not([data-wide="true"]):has(#visitor-panel-assistant:not([hidden])) > .guide,
+  .visitor-plan:not([data-wide="true"]):has(#visitor-panel-assistant:not([hidden])) > .proposal-reminder { display: none; }
+  .visitor-plan:not([data-wide="true"]) .chat-screen {
+    display: flex; flex-direction: column; margin: 0; padding: 4px 0 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+    height: calc(100dvh - 164px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  }
+  .visitor-plan:not([data-wide="true"]) .chat-screen .chat-log { flex: 1; min-height: 0; max-height: none; }
+}
+.start-hub .start-logo { margin-top: clamp(4px, 2svh, 18px); }
+@media (min-width: 1024px) { .start-hub .start-logo { display: none; } }
+.chat-screen .chat-header h2 { font-size: 18px; }
+.chat-screen .chat-live { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--ink-3); }
+.chat-screen .chat-live i { width: 7px; height: 7px; border-radius: 50%; background: #17b89f; box-shadow: none; }
+.chat-screen .chat-avatar { width: 40px; height: 40px; }
+.chat-screen .chat-log > .bubble.agent { position: relative; margin-inline-start: 40px; border-radius: 20px 20px 20px 6px; }
+.chat-screen .chat-log > .bubble.agent::before {
+  content: ""; position: absolute; inset-inline-start: -40px; bottom: 0; width: 32px; height: 32px; border-radius: 50%;
+  background: #fff url("/brand/mascot-head.webp") center / cover no-repeat; border: 1px solid var(--line);
+}
+.chat-screen .chat-log > .bubble.agent.has-cards { max-width: calc(100% - 40px); }
+.chat-screen .bubble.user { border-radius: 20px 20px 6px 20px; }
+.chat-screen .composer { padding: 6px 0 2px; }
+.chat-screen .composer input { background: var(--surface-2); border-color: transparent; }
+
+/* «مساري»: each stop with its picture, like the reference list */
+.visitor-plan .stop-card.has-art { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 12px; align-items: start; }
+.visitor-plan .stop-card.has-art > .activity-art { grid-row: 1 / span 4; aspect-ratio: 1; border-radius: 14px; }
+.visitor-plan .stop-card.has-art > :not(.activity-art) { grid-column: 2; min-width: 0; }
+
+/* ============================================================
+   Batch 2: the rest of the reference board (البداية، مساري، قائمة المحطة، دلّني، الخريطة، حولي، أنا، التقييم)
+   ============================================================ */
+
+/* ---------- البداية (chat way in): mascot, greeting, four kinds of outing ---------- */
+.start-chat { justify-items: center; text-align: center; }
+.start-chat .start-mascot { height: clamp(88px, 16svh, 130px) !important; }
+.start-bubble { max-width: 100% !important; width: 100%; text-align: start; border-radius: 20px !important; box-shadow: none !important; font-size: 15px; line-height: 1.8; }
+.start-bubble b { display: block; }
+.start-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.start-kinds button {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 58px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 18px;
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow-1);
+}
+.start-kinds button svg { color: var(--purple); }
+.start-kinds button:nth-child(2) svg { color: var(--teal); }
+.start-kinds button:nth-child(4) svg { color: var(--gold); }
+@media (max-height: 640px) { .start-chat .start-mascot { display: none !important; } }
+
+/* ---------- مساري ---------- */
+.visitor-plan .next-stop { background: var(--surface); border-color: var(--line); border-radius: 22px; box-shadow: var(--shadow-1); }
+.visitor-plan .next-stop h2 { color: var(--purple); font-size: 14px; }
+.visitor-plan .visit-quick-actions button { border-color: var(--line); border-radius: 14px; }
+.plan-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.plan-head > div { display: grid; margin-inline-end: auto; }
+.plan-head h2 { font-size: 22px; margin: 0; color: var(--ink); }
+.plan-head small { color: var(--ink-3); font-size: 13px; font-weight: 500; justify-self: start; }
+.plan-live { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--teal-line); background: var(--teal-wash); color: var(--teal-ink); font-family: var(--font-inter), sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; }
+.plan-live i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.visitor-plan .plan-list { padding: 6px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-1); }
+.visitor-plan .plan-list::before, .visitor-plan .plan-list .stop .node { display: none; }
+.visitor-plan .plan-list .stop { margin: 0; animation: none; }
+.visitor-plan .plan-list .stop + .stop { border-top: 1px solid var(--line); }
+.visitor-plan .plan-list .stop.current + .stop, .visitor-plan .plan-list .stop.current { border-top-color: transparent; }
+.visitor-plan .plan-list .walk { margin: 0; padding: 6px 14px 0; font-size: 12px; color: var(--ink-3); background: transparent; border: 0; }
+.visitor-plan .plan-list .stop-card { padding: 12px; border: 1px solid transparent; border-radius: 18px; box-shadow: none; background: transparent; animation: none; }
+.visitor-plan .plan-list .stop.current .stop-card { border-color: var(--purple); background: light-dark(#f8f4ff, rgba(142, 43, 255, 0.14)); box-shadow: none; }
+.visitor-plan .plan-list .stop-card.has-art { grid-template-columns: 60px minmax(0, 1fr); row-gap: 2px; }
+.visitor-plan .plan-list .s-name { font-size: 16px; font-weight: 700; grid-row: 1; }
+.visitor-plan .plan-list .s-time { grid-row: 2; color: var(--ink-2); font-size: 13px; }
+.now-tag { margin-inline-start: 8px; padding: 1px 9px; border-radius: 999px; background: #7a35e6; color: #fff; font-size: 11px; font-weight: 700; }
+.plan-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.plan-actions button {
+  display: grid; justify-items: center; gap: 4px; min-height: 64px; padding: 10px 6px; border: 1px solid var(--line); border-radius: 18px;
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.plan-actions button:nth-child(1) svg { color: var(--pink); }
+.plan-actions button:nth-child(2) svg { color: var(--purple); }
+.plan-actions button:nth-child(3) svg { color: var(--teal); }
+.plan-actions button:disabled { opacity: 0.6; }
+
+/* ---------- قائمة المحطة ---------- */
+.action-sheet .sheet-art { aspect-ratio: 16 / 7; border-radius: 18px; margin-bottom: 10px; }
+.action-sheet .sheet-art svg { width: 22%; }
+.sheet-description { margin: 0 0 8px; color: var(--ink-2); font-size: 14px; line-height: 1.8; }
+.sheet-tags { flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.sheet-tags span { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: 12.5px; }
+.action-list button { border-bottom: 1px solid var(--line); border-radius: 0; }
+.action-list li:last-child button { border-bottom: 0; }
+.action-list button svg { color: var(--purple); }
+.action-list button.danger svg { color: currentColor; }
+
+/* ---------- دلّني ---------- */
+.dir-sheet .dir-pickers label { position: relative; padding: 8px 14px 8px 44px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); font-size: 12px; color: var(--ink-3); }
+.dir-sheet .dir-pickers label::after {
+  content: ""; position: absolute; inset-inline-end: 14px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; border: 3px solid var(--purple); background: var(--surface);
+}
+.dir-sheet .dir-pickers label + label::after { border-color: var(--call-teal); }
+.dir-sheet .dir-pickers select { border: 0; padding: 2px 0; background: transparent; font-size: 15px; font-weight: 600; min-height: 32px; }
+.dir-sheet .dir-pickers button.yes { min-height: 50px; border-radius: 999px; font-weight: 700; }
+.dir-sheet .dir-steps li { border-radius: 16px; }
+.dir-sheet .dir-foot { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--purple); border-radius: 18px; background: light-dark(#f8f4ff, rgba(142, 43, 255, 0.14)); }
+.dir-sheet .dir-foot button { justify-content: center; min-height: 48px; border-radius: 999px; font-weight: 700; }
+.dir-sheet .dir-foot button:first-of-type { border: 0; background: var(--grad); color: #fff; }
+
+/* ---------- الخريطة ---------- */
+.map-switch { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.map-switch button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 16px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.map-switch button[aria-pressed="true"] { background: #7a35e6; color: #fff; }
+.map-stop {
+  display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); font: inherit; text-align: start; cursor: pointer; box-shadow: var(--shadow-1);
+}
+.map-stop .activity-art { aspect-ratio: 1; border-radius: 14px; }
+.map-stop span { display: grid; min-width: 0; }
+.map-stop b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-stop small { color: var(--ink-3); font-size: 12.5px; }
+.map-stop > svg { color: var(--ink-3); }
+
+/* ---------- حولي ---------- */
+.nearby-panel h2 { font-size: 24px; margin: 0; }
+.nearby-sub { margin: 0 0 12px; color: var(--ink-2); font-size: 14px; }
+.nearby-panel .nearby-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.nearby-panel .nearby-tile { flex-direction: column; justify-content: center; gap: 6px; min-height: 92px; padding: 12px 6px; border-radius: 18px; background: var(--surface); font-size: 13px; font-weight: 600; text-align: center; box-shadow: var(--shadow-1); }
+.nearby-panel .nearby-icon { background: transparent; width: 32px; height: 32px; }
+.nearby-panel .nearby-tile:nth-child(1) .nearby-icon { color: var(--blue); }
+.nearby-panel .nearby-tile:nth-child(2) .nearby-icon { color: var(--pink); }
+.nearby-panel .nearby-tile:nth-child(3) .nearby-icon { color: var(--purple); }
+.nearby-panel .nearby-tile:nth-child(4) .nearby-icon { color: #e5484d; }
+.nearby-panel .nearby-tile:nth-child(5) .nearby-icon { color: var(--teal); }
+.nearby-panel .nearby-tile:nth-child(6) .nearby-icon { color: var(--gold); }
+.nearby-panel .nearby-tile[aria-pressed="true"] { border-color: var(--purple); background: light-dark(#f8f4ff, rgba(142, 43, 255, 0.14)); }
+.nearby-panel .nearby-origin { margin-top: 16px; font-size: 16px; }
+.nearby-panel .nearby-results li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 4px 12px; align-items: center; border-radius: 18px; }
+.nearby-panel .nearby-results li > .activity-art { grid-row: 1 / span 2; aspect-ratio: 1; border-radius: 12px; }
+.nearby-panel .nearby-results .nearby-actions { grid-column: 2; justify-content: flex-start; }
+
+/* ---------- أنا ---------- */
+.me-hello { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-1); margin-bottom: 12px; }
+.me-hello img { width: 56px; height: 56px; border-radius: 50%; background: #fff; border: 1px solid var(--line); object-fit: cover; }
+.me-hello div { display: grid; }
+.me-hello strong { font-size: 16px; }
+.me-hello small { color: var(--ink-3); font-size: 13px; }
+.me-panel > section { padding: 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.me-panel > section > h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 16px; }
+.me-panel > section > h2::before { content: ""; width: 8px; height: 22px; border-radius: 4px; background: var(--purple); }
+.me-panel > section:nth-of-type(2) > h2::before { background: var(--blue); }
+.me-panel > section:nth-of-type(3) > h2::before { background: var(--orange); }
+.me-panel > section:nth-of-type(4) > h2::before { background: var(--call-teal); }
+.me-panel .me-facts div { background: transparent; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 2px; }
+.me-panel .me-facts div:last-child { border-bottom: 0; }
+
+/* visit status bar: one compact row under the logo, like the reference header */
+@media (max-width: 1023px) {
+  .visitor-plan:not([data-wide="true"]) .topbar-actions { flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+  .visitor-plan:not([data-wide="true"]) .topbar-actions .live-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .visitor-plan:not([data-wide="true"]) .topbar-actions .btn-icon { flex: none; width: 40px; height: 40px; }
+}
+.visitor-plan .plan-list .s-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12.5px; margin-top: 2px; }
+.visitor-plan .plan-list .stop-actions { margin-top: 6px; }
+.visitor-plan .plan-list .stop-actions .directions-link { min-height: 36px; padding: 4px 12px; font-size: 12.5px; }
+.visitor-plan .plan-list .stop-more { width: 36px; height: 36px; }
+
+.start-chat-title { margin: 0; font-size: 17px; font-weight: 700; color: var(--ink); }
+.welcome-flow[data-mode="chat"] .app-topbar { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 8px; text-align: center; }
+
+/* Route-stop chips on the map: white names on the zone colour darkened to 4.5:1. */
+.pm-key { background: var(--zk, var(--zc, #7a35e6)); }
+
+
+/* ============================================================
+   Approved design (ten states): «ابدأ مع ونيس» and «مساري»
+   ============================================================ */
+.welcome-flow[data-mode="hub"] { background: linear-gradient(180deg, #e9e2ff 0%, #f4f0ff 34%, var(--bg) 62%); }
+.start-hero { gap: 4px; padding-top: 6px; }
+.start-brand { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; }
+.start-brand .hero-badge { margin: 0; font-size: 12px; }
+.start-scene { position: relative; display: grid; justify-items: center; align-items: end; width: 100%; margin: 2px 0 0; }
+.start-skyline { position: absolute; inset: auto 0 0; width: 100%; height: 78%; color: #b9a6f2; }
+.start-scene .start-mascot { position: relative; height: clamp(150px, 30svh, 250px) !important; margin: 0 auto !important; }
+.start-hero h1, .start-hub h2 { font-size: clamp(28px, 7.6vw, 34px); margin-top: 6px; }
+.start-tagline { font-size: 15px; margin-bottom: 8px; }
+.start-choice { min-height: 74px; border-radius: 20px; }
+.start-choice.is-call { background: linear-gradient(135deg, #8a4cf5, #5f2bd2); border-color: transparent; color: #fff; box-shadow: 0 10px 24px rgba(95, 43, 210, 0.28); }
+.start-choice.is-call .start-choice-icon { background: rgba(255, 255, 255, 0.2); }
+.start-choice.is-call .start-choice-text small, .start-choice.is-call .start-choice-go { color: rgba(255, 255, 255, 0.92); }
+.start-choice.is-chat { background: var(--surface); border-color: var(--line); }
+.start-choice.is-chat .start-choice-icon { background: light-dark(#f1e9ff, rgba(202, 164, 255, 0.18)); color: light-dark(#6a2bd6, #dcc0ff); }
+.start-hub .start-scene .start-mascot { height: clamp(130px, 24svh, 210px) !important; }
+@media (max-height: 640px) { .start-scene .start-mascot, .start-hub .start-scene .start-mascot { height: 110px !important; } }
+
+/* «مساري»: today / upcoming, and a timeline with a dot for each stop */
+.plan-filter { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 10px 0; border-radius: 999px; background: var(--surface-2); }
+.plan-filter button { min-height: 40px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.plan-filter button[aria-pressed="true"] { background: #7a35e6; color: #fff; box-shadow: 0 4px 12px rgba(95, 43, 210, 0.24); }
+.plan-empty { margin: 0; padding: 18px; text-align: center; color: var(--ink-2); }
+.visitor-plan .plan-list { padding: 8px 30px 8px 8px; }
+.visitor-plan .plan-list::before { display: block; top: 34px; bottom: 34px; right: 14px; width: 2px; opacity: 1; background: light-dark(#ddd0f7, rgba(202, 164, 255, 0.3)); }
+.visitor-plan .plan-list .stop .node { display: block; right: -22px; top: 30px; width: 14px; height: 14px; border: 3px solid light-dark(#fff, #251254); background: #7a35e6; box-shadow: 0 0 0 2px light-dark(#cdb9f5, rgba(202, 164, 255, 0.5)); opacity: 1; }
+.visitor-plan .plan-list .stop.past .node { background: light-dark(#b9a6f2, #6e56b8); }
+.visitor-plan .plan-list .stop.current .node { background: #17b89f; box-shadow: 0 0 0 4px rgba(23, 184, 159, 0.22); }
+.visitor-plan .plan-list .stop-card.has-art { grid-template-columns: 78px minmax(0, 1fr); }
+.visitor-plan .plan-list .stop-card.has-art > .activity-art { aspect-ratio: 4 / 3; grid-row: 1 / span 3; align-self: center; }
+.visitor-plan .plan-list .s-name { font-size: 16px; }
+.visitor-plan .plan-list .s-time { font-size: 14px; font-family: var(--font-inter), var(--font-plex-arabic), sans-serif; }
+.visitor-plan .plan-list .s-time svg { display: none; }
+.visitor-plan .plan-list .s-meta { display: none; }
+.visitor-plan .plan-list .stop-actions { margin-top: 2px; }
+
+/* «مساري» rows: picture, name and time; walking directions under the time, the menu at the row's end */
+.visitor-plan .plan-list .stop-card.has-art { grid-template-columns: 78px minmax(0, 1fr); }
+.visitor-plan .plan-list .stop-card.has-art > .stop-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 0; }
+.visitor-plan .plan-list .stop-actions .directions-link { min-height: 32px; padding: 2px 10px; font-size: 12px; border-radius: 999px; }
+
+/* ---------- مساري as approved: thumbnail, name and time per row, the day's rail down the far edge ---------- */
+.visitor-plan .plan-list { padding-block: 8px; padding-inline: 8px 34px; }
+.visitor-plan .plan-list::before { right: auto; inset-inline-end: 16px; top: 44px; bottom: 44px; }
+.visitor-plan .plan-list .stop .node { right: auto; inset-inline-end: -25px; top: auto; bottom: 38px; }
+.visitor-plan .plan-list .stop-card.has-art { grid-template-columns: 88px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; padding: 10px 6px; }
+.visitor-plan .plan-list .stop-card.has-art > .activity-art { grid-column: 1; grid-row: 1 / span 2; aspect-ratio: 4 / 3; border-radius: 14px; }
+.visitor-plan .plan-list .stop-card.has-art > .s-name { grid-column: 2; grid-row: 1; align-self: end; font-size: 16px; line-height: 1.45; }
+.visitor-plan .plan-list .stop-card.has-art > .s-time { grid-column: 2; grid-row: 2; align-self: start; white-space: nowrap; }
+.visitor-plan .plan-list .stop-card.has-art > .s-note { grid-column: 1 / -1; grid-row: 3; }
+.visitor-plan .plan-list .stop-card.has-art > .stop-actions { grid-column: 3; grid-row: 1 / span 2; display: flex; align-items: center; margin: 0; }
+.visitor-plan .plan-list .stop-more { width: 40px; height: 40px; border-color: transparent; background: transparent; box-shadow: none; color: var(--ink-3); }
+.visitor-plan .plan-list .walk { padding: 2px 14px 0; font-size: 11.5px; }
+.plan-head .plan-back { flex: none; width: 40px; height: 40px; }
+@media (pointer: coarse) {
+  .visitor-plan .plan-list .stop-more { width: 44px; height: 44px; }
+}
+/* At night the start screen's guide stands in a soft pool of light instead of a hard-edged sticker (the art is drawn on white). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):has(.visitor-flow, .visitor-plan) .start-scene img[class*="mascot"] { border-radius: 0; -webkit-mask-image: radial-gradient(closest-side, #000 80%, transparent 100%); mask-image: radial-gradient(closest-side, #000 80%, transparent 100%); }
+  :root:not([data-theme="light"]) .start-skyline { color: #5b4699; }
+}
+:root[data-theme="dark"]:has(.visitor-flow, .visitor-plan) .start-scene img[class*="mascot"] { border-radius: 0; -webkit-mask-image: radial-gradient(closest-side, #000 80%, transparent 100%); mask-image: radial-gradient(closest-side, #000 80%, transparent 100%); }
+:root[data-theme="dark"] .start-skyline { color: #5b4699; }
+/* Secondary actions inside the app («احذف بيانات زيارتي», «اربط بشاشة») are white pills: their label takes the brand
+   colour. The blanket `.visitor-plan .cta { color: #fff }` rule had left them white on white. */
+.visitor-plan .cta.secondary { color: var(--purple); }
+.visitor-plan .cta.secondary:disabled { color: var(--ink-3); }
