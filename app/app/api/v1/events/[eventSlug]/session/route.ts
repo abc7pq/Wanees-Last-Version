@@ -78,7 +78,7 @@ export async function POST(request: Request, context: Context) {
       if (replaySession) {
         const replayToken = createVisitorToken();
         await prisma.visitorSession.update({ where: { id: replaySession.id }, data: { publicTokenHash: hashVisitorToken(replayToken), lastSeenAt: new Date() } });
-        setVisitorCookie(response, replayToken, replaySession.expiresAt);
+        setVisitorCookie(response, replayToken, replaySession.expiresAt, request);
       }
     }
     return response;
@@ -193,8 +193,8 @@ export async function POST(request: Request, context: Context) {
     });
     if (registered && parsed.data.preferences) await rememberVisitorPreferences(registered.visitor.id, parsed.data.preferences).catch(() => {});
     const response = jsonData(request, result.data, result.meta, { status: 201 });
-    if (useCookieSession) setVisitorCookie(response, token, result.expiresAt);
-    if (useCookieSession && guestToken) setGuestCookie(response, guestToken);
+    if (useCookieSession) setVisitorCookie(response, token, result.expiresAt, request);
+    if (useCookieSession && guestToken) setGuestCookie(response, guestToken, request);
     return response;
   } catch (error) {
     if (idempotencyRecordId) await abandonIdempotency(idempotencyRecordId);
@@ -250,7 +250,7 @@ export async function DELETE(request: Request, context: Context) {
     });
   }
   const response = jsonData(request, { deleted: true }, { persistence: process.env.DATABASE_URL ? "postgresql" : "json-fallback" });
-  clearVisitorCookie(response);
+  clearVisitorCookie(response, request);
   return response;
 }
 
@@ -309,7 +309,7 @@ export async function PATCH(request: Request, context: Context) {
     out.remembered = parsed.data.rememberMe;
   }
   const response = jsonData(request, out, { persistence: "postgresql" });
-  if (setCookie) setGuestCookie(response, setCookie);
-  if (clearCookie) clearGuestCookie(response);
+  if (setCookie) setGuestCookie(response, setCookie, request);
+  if (clearCookie) clearGuestCookie(response, request);
   return response;
 }

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { secureCookieAttribute } from "./cookie-security.ts";
 
 export const VISITOR_COOKIE = "wanees_visitor_session";
 export const VISITOR_SESSION_TTL_SECONDS = 24 * 60 * 60;
@@ -26,18 +27,18 @@ export function readVisitorToken(request: Request) {
   }
 }
 
-export function setVisitorCookie(response: Response, token: string, expiresAt: Date) {
+export function setVisitorCookie(response: Response, token: string, expiresAt: Date, request?: Request) {
   response.headers.append(
     "Set-Cookie",
-    `${VISITOR_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.max(0, Math.floor((expiresAt.getTime() - Date.now()) / 1000))}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
+    `${VISITOR_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.max(0, Math.floor((expiresAt.getTime() - Date.now()) / 1000))}${secureCookieAttribute(request)}`,
   );
   return response;
 }
 
-export function clearVisitorCookie(response: Response) {
+export function clearVisitorCookie(response: Response, request?: Request) {
   response.headers.append(
     "Set-Cookie",
-    `${VISITOR_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
+    `${VISITOR_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureCookieAttribute(request)}`,
   );
   return response;
 }

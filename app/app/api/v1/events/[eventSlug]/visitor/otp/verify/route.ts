@@ -119,6 +119,6 @@ export async function POST(request: Request, context: Context) {
     authMode: native ? "bearer" : "cookie",
   }, { persistence: "postgresql" }, { status: 201 });
   if (!native) setDeviceCookie(response, deviceToken, deviceTtlSeconds);
-  if (mergedGuest) clearGuestCookie(response);
+  if (mergedGuest) clearGuestCookie(response, request);
   return response;
 }

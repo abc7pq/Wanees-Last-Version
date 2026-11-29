@@ -51,6 +51,6 @@ export async function DELETE(request: Request, context: Context) {
   });
   const response = jsonData(request, { deleted: Boolean(found) }, { persistence: "postgresql" });
   clearDeviceCookie(response);
-  clearVisitorCookie(response);
+  clearVisitorCookie(response, request);
   return response;
 }

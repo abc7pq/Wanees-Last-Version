@@ -2,6 +2,7 @@
 // نفس قواعد جلسة الزائر: التوكن عشوائي، يُخزن hashed فقط، والكوكي HttpOnly.
 // القاعدة: الحفظ الطويل للتفضيلات يحدث فقط لعميل ويب، والحذف متاح بضغطة زر.
 import { createHash, randomBytes } from "node:crypto";
+import { secureCookieAttribute } from "./cookie-security.ts";
 import { prisma } from "./db.ts";
 
 export const GUEST_COOKIE = "wanees_guest";
@@ -26,18 +27,18 @@ export function readGuestToken(request: Request) {
   }
 }
 
-export function setGuestCookie(response: Response, token: string) {
+export function setGuestCookie(response: Response, token: string, request?: Request) {
   response.headers.append(
     "Set-Cookie",
-    `${GUEST_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${GUEST_TTL_SECONDS}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
+    `${GUEST_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${GUEST_TTL_SECONDS}${secureCookieAttribute(request)}`,
   );
   return response;
 }
 
-export function clearGuestCookie(response: Response) {
+export function clearGuestCookie(response: Response, request?: Request) {
   response.headers.append(
     "Set-Cookie",
-    `${GUEST_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
+    `${GUEST_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureCookieAttribute(request)}`,
   );
   return response;
 }

@@ -91,7 +91,7 @@ export async function POST(request: Request) {
     update: { deletedAt: null },
   });
   const response = jsonData(request, { exists: true as const }, undefined, { status: 201 });
-  setGuestCookie(response, token);
+  setGuestCookie(response, token, request);
   return response;
 }
 
@@ -138,6 +138,6 @@ export async function DELETE(request: Request) {
     await deleteGuestProfiles(token);
   }
   const response = jsonData(request, { deleted: true as const });
-  clearGuestCookie(response);
+  clearGuestCookie(response, request);
   return response;
 }

@@ -38,6 +38,10 @@ Found by real GPT-Live calls with simulated Saudi visitors (young father, grandm
   - A profile update says back the time and budget it used, and how the proposal fits them (stops, first stop, group cost).
   - «جوعانين والعيال طفشانين» gets the nearest restaurant plus a children's activity next to it.
   - Voice rules: give a conditional recommendation instead of a blocking question; delegate a location request without first asking where the visitor is; one to three short sentences; one holding phrase per request.
+- WebKit lost the visitor session on local test stacks. A production build always marked the session cookies `Secure`, and the CI browser suite serves the app over plain `http://127.0.0.1`. Chromium and Firefox keep a `Secure` cookie on localhost; WebKit drops it. So in WebKit the first request after creating a session got 401, the app fell back to the legacy `/api/session` (404) and reloaded, and the call closed mid-sentence (`call-flow.spec.mjs` :42 and :86, WebKit only).
+  - The visitor and guest cookies are still `Secure` in production, except for plain HTTP to a loopback host (`secureCookieAttribute` in `lib/cookie-security.ts`).
+  - Behind Caddy the Host is the public name over HTTPS, so the deployed site always gets `Secure`.
+  - Tests: `lib/cookie-security-test.mjs`, which also covers look-alike hosts.
 - Fallback OpenAI key: `OPENAI_API_KEY_FALLBACK` (server-side only) answers when `OPENAI_API_KEY` doesn't respond (timeout, network error) or is refused (401/403, quota or rate limit 429, 5xx).
   - It covers text replies (`lib/llm.ts`) and both voice-call setups (`createRealtimeClientSecret`, `createLiveSession`) through `fetchOpenAi` in `lib/openai-keys.ts`.
   - A malformed request (other 4xx) doesn't switch keys.
