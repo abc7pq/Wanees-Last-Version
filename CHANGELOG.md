@@ -19,6 +19,11 @@ All notable changes to WANEES. Dates are in Asia/Riyadh time.
 
 ## Unreleased
 
+### CI build retry and a server deploy script (2026-11-29)
+
+- Every CI build step retries once: next/font fetches Google Fonts at build time and that sometimes fails on a runner.
+- `deploy/hetzner/deploy.sh` builds `origin/main`, switches atomically, rolls back if health fails, and keeps only the last 3 releases (each is about 3 GB; the disk had reached 98%).
+
 ### The assistant no longer says a plan that fits is too long (2026-11-29)
 
 - The reply composer now gets the plan's real length (from/to, minutes) and whether it fits the visitor's time, and it may suggest shortening only when it does not fit. Before, it saw only start times and claimed a 120-minute plan for «ساعتين» ran over.

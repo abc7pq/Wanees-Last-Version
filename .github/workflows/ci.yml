@@ -79,7 +79,7 @@ jobs:
       - name: Run route-planner tests
         run: npm test
       - name: Build production app
-        run: npm run build
+        run: npm run build || { echo "build failed (often a Google Fonts fetch), retrying once"; sleep 15; npm run build; }
 
   admin:
     name: Build admin app
@@ -108,7 +108,7 @@ jobs:
       - name: Run admin tests
         run: npm test
       - name: Build production admin
-        run: npm run build
+        run: npm run build || { echo "build failed (often a Google Fonts fetch), retrying once"; sleep 15; npm run build; }
 
   database:
     name: Verify PostgreSQL schema and seed
@@ -228,10 +228,10 @@ jobs:
       - name: Check the crosswalk gate in the database
         run: npm run test:crosswalk-gate-db
       - name: Build visitor app
-        run: npm run build
+        run: npm run build || { echo "build failed (often a Google Fonts fetch), retrying once"; sleep 15; npm run build; }
         working-directory: app
       - name: Build admin app
-        run: npm run build
+        run: npm run build || { echo "build failed (often a Google Fonts fetch), retrying once"; sleep 15; npm run build; }
         working-directory: admin
       # Every HTTP step plans at a fixed 18:00 Riyadh time, so results don't depend on when
       # CI runs. app/lib/event-clock.ts honours this override in a production build only on a
