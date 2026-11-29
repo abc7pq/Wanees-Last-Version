@@ -59,6 +59,10 @@ import { originPhrase, resolvePosition, spokenPositionValid } from "@/lib/visito
 import { kioskPosition } from "@/lib/kiosk";
 import { linkGrantState } from "@/lib/visitor-link";
 import { namedMapTargets, readMapRequest, uniqueMapTarget, type MapView } from "@/lib/map-request";
+import {
+  askedClosingQuestion, CLOSING_QUESTION, closingReply, complementaryFacts, complementaryPick, complementarySentence,
+  guideDescription, isClosingAnswer, isGoodbye, remainingAfterPlan, type ComplementaryPick, type RemainingResources,
+} from "@/lib/proactive-guide";
 
 export const dynamic = "force-dynamic";
 
@@ -123,6 +127,14 @@ function diffPlans(before: ReturnType<typeof toEngineItinerary>, after: ReturnTy
     return previous && (previous.start !== stop.start || previous.end !== stop.end);
   }).map((stop) => ({ id: stop.act_id, name: stop.name }));
   return { changed: removed.length > 0 || added.length > 0 || moved.length > 0, removed, added, moved };
+}
+
+/** A search reason as a clause after the pick: «تناسب اهتماماتك» → «، لأنها تناسب اهتماماتك». */
+function reasonClause(reasons: unknown) {
+  const reason = Array.isArray(reasons) && typeof reasons[0] === "string" ? reasons[0] : null;
+  if (!reason || reason === "مطابقة لطلبك") return "، لأنها الأقرب لطلبك";
+  if (/^(?:تناسب|قريبة|زحامها|ما جربتها)/.test(reason)) return `، لأنها ${reason}`;
+  return `، وهي ${reason}`;
 }
 
 function formatSchedule(schedule: { type: "slots"; slots: number[] } | { type: "continuous"; from: number; to: number }) {
@@ -231,6 +243,18 @@ export async function POST(request: Request, context: Context) {
     : mapRequest ? { intent: "location", tool: "find_location", confidence: "high", needsClarification: false }
     : await decide(visitorMessage, site, currentPlan, profile, nowMin, storedContext, activePendingChange, previousAssistantTurn);
 
+  // Persona v9: «لا شكرًا» right after «تبي شي ثاني؟», a clear «خلاص كذا تمام» or a short goodbye ends
+  // the conversation warmly, with no new question and nothing reopened. Never over an open choice.
+  const afterClosingQuestion = Boolean(storedContext?.closingPending) || askedClosingQuestion(previousAssistantTurn);
+  const closingNow = Boolean(parsed.data.message) && !typedProposalDecision && !mapRequest && !activePendingChange
+    && !isLostChild(visitorMessage) && !guardrailTopic(visitorMessage)
+    && (isClosingAnswer(visitorMessage, afterClosingQuestion) || isGoodbye(visitorMessage));
+  if (closingNow) decision = { intent: "chat", tool: null, confidence: "high", needsClarification: false };
+  if (storedContext?.closingPending) {
+    contextToPersist = mergeAssistantContext(contextToPersist, { closingPending: false });
+    contextChanged = true;
+  }
+
   // ————— Audit 1.1/1.2/1.7: understand the visitor from their own words, on every message —————
   // The reply language follows the visitor (Saudi Arabic by default); facts change the stored
   // preferences only for conversational messages, never for commands such as «بدّل… بشي أرخص».
@@ -268,18 +292,18 @@ export async function POST(request: Request, context: Context) {
   };
   // «تعبت ابي اقعد» (audit 1.6): somewhere to sit or a calm spot nearby, and an offer to shorten.
   // An explicit change («تعبت، قلّل الجولة») stays a change: rest only answers «where can I sit».
-  const resting = isTypedMessage && !typedProposalDecision && !isLostChild(visitorMessage) && isRestRequest(visitorMessage)
+  const resting = isTypedMessage && !typedProposalDecision && !closingNow && !isLostChild(visitorMessage) && isRestRequest(visitorMessage)
     && !["shorten", "remove", "swap", "add", "build", "help"].includes(decision.intent);
   // Before the first plan, a sentence that describes the visit (who, and how long or what they want) is a
   // request to plan it: «عشاء» in it is one of the wishes, not a search for restaurants.
   const visitBrief = isTypedMessage && !latest && describesVisit(understood);
-  const category: PlaceCategory | null = resting ? "seating" : isTypedMessage && !typedProposalDecision && !isLostChild(visitorMessage) && !visitBrief
+  const category: PlaceCategory | null = resting ? "seating" : isTypedMessage && !typedProposalDecision && !closingNow && !isLostChild(visitorMessage) && !visitBrief
     && !["faq", "help", "schedule", "alternatives", "add", "remove", "swap", "shorten", "explain"].includes(decision.intent)
     && !(decision.intent === "location" && decision.locationId && !detectCategory(withoutNegated(originSplit?.targetText ?? visitorMessage)))
     && !namedActivity(visitorMessage, site)
     ? detectCategory(withoutNegated(originSplit?.targetText ?? visitorMessage))
     : null;
-  const describesItself = isTypedMessage && !typedProposalDecision && !category && !isLostChild(visitorMessage) && !guardrailTopic(visitorMessage)
+  const describesItself = isTypedMessage && !typedProposalDecision && !closingNow && !category && !isLostChild(visitorMessage) && !guardrailTopic(visitorMessage)
     && !/سعر|بكم|كم مد|متى|how much|price|cost|when/i.test(visitorMessage)
     && ["chat", "unknown", "build", "profile", "search", "status"].includes(decision.intent);
   const conversational = describesItself && !namedActivity(visitorMessage, site);
@@ -406,6 +430,11 @@ export async function POST(request: Request, context: Context) {
   let directionsBrief: WalkingBrief | null = null;
   let mapView: MapView | undefined;
   let mapTargetToRemember: string | null = null;
+  // Persona v9: what a fresh plan leaves, and the one extra pick that fits it.
+  let remainingForReply: RemainingResources | null = null;
+  let extraPick: ComplementaryPick | null = null;
+  // «تبي أعدّل شي أو تبي شي ثاني؟» when this reply asks it (once per visit); kept if the rewrite drops it.
+  let closingAskedNow: string | null = null;
   // "alternatives" changes nothing, but must skip cancelled or delayed activities like a real swap.
   const canChangePlan = ["build", "shorten", "remove", "swap", "add", "profile", "alternatives"].includes(decision.intent);
   const live = canChangePlan
@@ -431,6 +460,9 @@ export async function POST(request: Request, context: Context) {
       : english
         ? "That proposal is no longer available, so nothing was changed. Tell me what you'd like and I'll prepare a new one."
         : "ما عاد هذا الاقتراح متاحًا، وما تغيّر شيء في مسارك. قل لي وش تبي وأجهز لك اقتراحًا جديدًا.";
+    assistantResultType = "ANSWER";
+  } else if (closingNow) {
+    answer = closingReply(english ? "en" : "ar", Boolean(latest));
     assistantResultType = "ANSWER";
   } else if (mapRequest) {
     // Displaying the map is read-only. Never select an arbitrary result as a pronoun's destination.
@@ -515,12 +547,30 @@ export async function POST(request: Request, context: Context) {
     if (live) site.applyEvents(live.events.filter((event) => event.type === "crowd_spike" && site.zones.has(event.zone)), nowMin);
     updatedPlan = buildRoute(site, planningProfile);
     sources = sourceRowsForPlan(updatedPlan, site, session.catalogVersionId);
+    const freshPlan = planIntent === "build" || !latest;
+    // Persona v9 (infer → decide → recommend → one question): the time and money the plan leaves, one
+    // extra pick that fits them near where the plan ends, and «تبي شي ثاني؟» once per visit. Only for a
+    // plan saved now: a rebuild over an existing plan is a proposal and is worded as one further down.
+    const savesNow = !latest;
+    if (savesNow && updatedPlan.stops.length) {
+      remainingForReply = remainingAfterPlan(updatedPlan, planningProfile);
+      extraPick = complementaryPick(site, updatedPlan, planningProfile);
+    }
+    const closingQuestion = savesNow && updatedPlan.stops.length && !storedContext?.closingAsked ? CLOSING_QUESTION[english ? "en" : "ar"] : null;
+    if (closingQuestion) {
+      closingAskedNow = closingQuestion;
+      contextToPersist = mergeAssistantContext(contextToPersist, { closingAsked: true, closingPending: true });
+      contextChanged = true;
+    }
     // Audit 1.2: the instant plan says its assumptions in one line and asks at most one question.
-    answer = planIntent === "build" || !latest
-      ? instantPlanDraft({ plan: updatedPlan, site, profile: planningProfile, assumptions: planAssumptions(preferencesNow, language), question: followUp(), language })
+    answer = freshPlan
+      ? instantPlanDraft({
+        plan: updatedPlan, site, profile: planningProfile, assumptions: planAssumptions(preferencesNow, language), question: followUp(), language,
+        extra: extraPick ? complementarySentence(extraPick, site, english ? "en" : "ar") : null, closingQuestion,
+      })
       : updatedPlan.stops.length
         ? `بنيت لك مسارًا جديدًا من ${stationsCount(updatedPlan.stops.length)} حسب تفضيلاتك، وتقدر تطلب مني أهدأ أو أرخص أو أقصر.`
-        : "ما قدرت أبني مسارًا صالحًا من الكتالوج المنشور ضمن الوقت والقيود الحالية.";
+        : "ما لقيت مسارًا يناسب وقتك والقيود الحالية؛ قل لي وش أخفّف وأرتبه لك.";
     assistantResultType = "TOOL_RESULT";
   } else if (decision.intent === "profile") {
     // A new fact («معي طفل 5 سنين», «ولدي يحب الطيران», «بدون رعب») re-plans: directly before the
@@ -584,7 +634,7 @@ export async function POST(request: Request, context: Context) {
       const priced = activity.price_known !== false;
       const parts = english
         ? [priced ? (activity.price === 0 ? "free" : `about ${activity.price} riyals per person`) : "price not listed", `${activity.duration_min} minutes`, ...(activity.min_age ? [`ages ${activity.min_age}+`] : [])]
-        : [priced ? (activity.price === 0 ? "مجانية" : `حوالي ${activity.price} ريال للشخص`) : "السعر غير مذكور في الكتالوج", minutesText(activity.duration_min), ...(activity.min_age ? [`من عمر ${activity.min_age}`] : [])];
+        : [priced ? (activity.price === 0 ? "مجانية" : `حوالي ${activity.price} ريال للشخص`) : "السعر غير مؤكد عندي", minutesText(activity.duration_min), ...(activity.min_age ? [`من عمر ${activity.min_age}`] : [])];
       const zone = site.zones.get(activity.zone)?.name ?? activity.zone;
       return english ? `«${activity.name_en ?? activity.name}» in ${zone}: ${parts.join(", ")}.` : `«${activity.name}» في ${zone}: ${parts.join("، ")}.`;
     };
@@ -611,7 +661,9 @@ export async function POST(request: Request, context: Context) {
     // «كم سعر الغواصة؟» in an event with no submarine: say so, and never price a different activity —
     // not even the last suggestion, which only a real follow-up («وكم سعرها؟») refers back to.
     const missingSubject = namesActivity ? null : unmatchedDetailSubject(visitorMessage, site);
-    const followUpId = asksDetail && !missingSubject ? namesActivity ?? storedContext?.lastSuggestedActivityId : undefined;
+    // «وش هي «سينما الكوكب»؟» / «وش فيها؟»: describe it, never «ما أعرف» (persona v9).
+    const asksAbout = /وش (?:هي|هو|فيها|فيه|سالفتها|سالفته|نوعها|نوعه)|[اإ]يش (?:هي|هو)|(?:احك|قل|كلم)(?:ي|ني)? (?:لي |لنا )?عن|عرفني (?:على|ب)|tell me about|what(?:'s| is) (?:it|that|the)/i.test(visitorMessage);
+    const followUpId = (asksDetail || asksAbout) && !missingSubject ? namesActivity ?? storedContext?.lastSuggestedActivityId : undefined;
     const focus = followUpId ? site.activities.get(followUpId) : undefined;
     const searchResults = focus
       ? [
@@ -635,8 +687,17 @@ export async function POST(request: Request, context: Context) {
       ? english
         ? `«${missingSubject}» isn't in this event's published listings, so I have no price or time for it. Here are some options that are; ask the info desk if you saw it somewhere.`
         : `ما لقيت «${missingSubject}» في قائمة أنشطة هذي الفعالية، فما عندي له سعر ولا موعد. هذي خيارات موجودة فعلًا، ولو شفته في مكان اسأل نقطة المعلومات.`
+      : focusSource && asksAbout && !asksDetail && focus
+      // What it is, from its published description or else its catalog type, tags and zone; then the price.
+      ? (() => {
+        const description = guideDescription(focus, focusSource.zoneName, english ? "en" : "ar");
+        const price = focusSource.priceSar == null ? null : focusSource.priceSar === 0 ? (english ? "it's free" : "وهي مجانية") : english ? `${focusSource.priceSar} SAR per person` : `بـ${focusSource.priceSar} ريال للشخص`;
+        return english
+          ? `«${focus.name_en ?? focus.name}»: ${description.text}${price ? `, ${price}` : ""}.`
+          : `«${focusSource.name}» ${description.text}${price ? `، ${price}` : ""}.`;
+      })()
       : focusSource
-      ? `«${focusSource.name}» في ${focusSource.zoneName}: ${focusSource.priceSar == null ? "السعر غير مذكور في الكتالوج" : focusSource.priceSar === 0 ? "مجانية" : `حوالي ${focusSource.priceSar} ريال للشخص`}، مدتها ${minutesText(focusSource.durationMin)}، ومواعيدها ${formatSchedule(focusSource.schedule)}.`
+      ? `«${focusSource.name}» في ${focusSource.zoneName}: ${focusSource.priceSar == null ? "السعر غير مؤكد عندي" : focusSource.priceSar === 0 ? "مجانية" : `حوالي ${focusSource.priceSar} ريال للشخص`}، مدتها ${minutesText(focusSource.durationMin)}، ومواعيدها ${formatSchedule(focusSource.schedule)}.`
       : sources.length
       ? !asksSchedule && asksCheapest && searchResults[0].priceSar != null
         // «وش أرخص لعبة للعيال؟»: the answer is the name and the catalog price, nothing more.
@@ -648,10 +709,15 @@ export async function POST(request: Request, context: Context) {
           // The fallback draft must already be in the visitor's language if a rewrite is rejected.
           ? `I'd suggest «${searchResults[0].name}» in ${searchResults[0].zoneName ?? searchResults[0].zone}.`
           : `أرشّح لك «${searchResults[0].name}» في ${searchResults[0].zoneName ?? searchResults[0].zone}.`
+        : asksSchedule
+        ? english
+          ? `I found ${sources.length} options, including ${searchResults.slice(0, 2).map((source) => `«${source.name}» in ${source.zoneName ?? source.zone} (${formatSchedule(source.schedule)})`).join(" and ")}.`
+          : `لقيت لك ${sources.length} من الخيارات: ${searchResults.slice(0, 2).map((source) => `${source.name} في ${source.zoneName ?? source.zone} (${formatSchedule(source.schedule)})`).join("، ")}.`
+        // Persona v9: decide, don't list. The best match with its reason; one other only as a fallback.
         : english
-        ? `I found ${sources.length} options, including ${searchResults.slice(0, 2).map((source) => `«${source.name}» in ${source.zoneName ?? source.zone}${asksSchedule ? ` (${formatSchedule(source.schedule)})` : ""}`).join(" and ")}.`
-        : `لقيت لك ${sources.length} من الخيارات: ${searchResults.slice(0, 2).map((source) => `${source.name} في ${source.zoneName ?? source.zone}${asksSchedule ? ` (${formatSchedule(source.schedule)})` : ""}`).join("، ")}.`
-      : "ما لقيت لك خيار يطابق طلبك في الكتالوج الحالي.";
+        ? `Best fit for you: «${searchResults[0].nameEn ?? searchResults[0].name}» in ${searchResults[0].zoneName ?? searchResults[0].zone}${searchResults[1] ? `; if not, «${searchResults[1].nameEn ?? searchResults[1].name}»` : ""}.`
+        : `أنسب لك «${searchResults[0].name}» في ${searchResults[0].zoneName ?? searchResults[0].zone}${reasonClause(searchResults[0].reasons)}${searchResults[1] ? `، وإذا ما ناسبك عندك «${searchResults[1].name}»` : ""}.`
+      : "ما لقيت شي يطابق طلبك بالضبط هنا، قل لي بطريقة ثانية وأدوّر لك أقرب خيار.";
     assistantResultType = "TOOL_RESULT";
     contextToPersist = mergeAssistantContext(contextToPersist, {
       lastSearchIds: searchResults.map((source) => source.id),
@@ -688,7 +754,7 @@ export async function POST(request: Request, context: Context) {
         ? await briefFor({ id: location.id, name: location.label, zone: location.zone, nodeId: site.routeGraphNodes.has(location.id) ? location.id : null })
         : null;
       answer = location.status !== "open"
-        ? `موقع «${location.label}»${location.zone ? ` في ${site.zones.get(location.zone)?.name ?? location.zone}` : ""}، لكن الكتالوج يشير إلى أنه غير مفتوح حاليًا.`
+        ? `موقع «${location.label}»${location.zone ? ` في ${site.zones.get(location.zone)?.name ?? location.zone}` : ""}، لكنه مقفل حاليًا.`
         : directionsBrief
           ? `${location.type === "ZONE" || !location.zone || (site.zones.get(location.zone)?.name ?? location.zone) === location.label ? "" : `«${location.label}» في ${site.zones.get(location.zone)?.name ?? location.zone}. `}${describeWalkingBrief(directionsBrief)}`
           : `موقع «${location.label}»${location.zone ? ` في ${site.zones.get(location.zone)?.name ?? location.zone}` : " ظاهر على الخريطة"}. اضغط «اتجاهات» عشان أدلّك عليه.`;
@@ -710,7 +776,7 @@ export async function POST(request: Request, context: Context) {
         directionsBrief = await briefFor({ id: only.id, name: only.name, zone, nodeId: only.kind === "location" && site.routeGraphNodes.has(only.id) ? only.id : null });
       }
       answer = sources.length === 1
-        ? directionsBrief ? describeWalkingBrief(directionsBrief) : `لقيت «${sources[0].name}» في الكتالوج. اضغط «اتجاهات» لاختيار نقطة الانطلاق.`
+        ? directionsBrief ? describeWalkingBrief(directionsBrief) : `لقيت «${sources[0].name}». اضغط «اتجاهات» لاختيار نقطة الانطلاق.`
         : sources.length ? "لقيت أكثر من وجهة مطابقة. اختر الوجهة من البطاقات."
         : "ما قدرت أحدد الوجهة. اكتب اسم النشاط أو المنطقة أو الخدمة، أو اخترها من قائمة الاتجاهات.";
       assistantResultType = sources.length ? "TOOL_RESULT" : "CLARIFICATION";
@@ -780,7 +846,7 @@ export async function POST(request: Request, context: Context) {
     sources = crowdSourceRows(measured, site, currentPlan, nowMin, catalogResult.demoNavigation);
     const crowded = sources.filter((source) => Number(source.level) >= site.crowdThreshold);
     const status = !measured.length
-      ? sources.length ? "هذه تقديرات من العرض التجريبي." : "ما عندي قياسات زحام مباشرة الحين."
+      ? sources.length ? "الأرقام تقديرية." : "ما عندي قياسات زحام مباشرة الحين."
       : crowded.length
         ? `القياسات الحالية تشير إلى إشغال مرتفع في ${crowded.map((source) => source.zoneName).join("، ")}.`
         : "القياسات الحالية أقل من حد الإشغال المرتفع في المناطق المقاسة.";
@@ -817,7 +883,7 @@ export async function POST(request: Request, context: Context) {
       answer = `اخترت «${target.name}» لأنها ضمن مسارك بعد حساب ${constraints.join("، ")}${matches.length ? `، وتطابق اهتمامك بـ${matches.join(" و")}` : ""}${moodMatch ? "، ومناسبة لمزاجك" : ""}.`;
     } else if (currentPlan?.stops.length) {
       const next = describeNextStop(currentPlan, nowMin);
-      answer = `بنيت المسار على ${constraints.join("، ")}، مع حساب وقت المشي والانتظار والزحام من الكتالوج المنشور. محطتك التالية «${next?.name ?? currentPlan.stops[0].name}».`;
+      answer = `بنيت المسار على ${constraints.join("، ")}، مع حساب وقت المشي والانتظار والزحام. محطتك التالية «${next?.name ?? currentPlan.stops[0].name}».`;
     } else {
       answer = "أقدر أشرح الاختيار بعد بناء المسار. جاوبني عن وقتك وميزانيتك واهتماماتك أولًا.";
     }
@@ -989,7 +1055,9 @@ export async function POST(request: Request, context: Context) {
   const facts = {
     النتيجة: assistantResultType,
     البيانات: compactSources(sources),
-    ...(warnings.length ? { تنبيهات: "بيانات الزحام تقديرية من العرض التجريبي" } : {}),
+    ...(warnings.length ? { تنبيهات: "بيانات الزحام تقديرية" } : {}),
+    // Persona v9: what is left after the plan and the one extra pick that fits it (not added to the plan).
+    ...(remainingForReply ? { بعد_المسار: complementaryFacts(extraPick, remainingForReply) } : {}),
     ...(pendingDiff ? { اقتراح_بانتظار_موافقة_الزائر: { يضيف: pendingDiff.added.map((item) => item.name), يشيل: pendingDiff.removed.map((item) => item.name), يغير_موعد: pendingDiff.moved.map((item) => item.name) } } : {}),
     ...(updatedPlan && (!latest || applyDirectly) ? { مسار_جديد_محفوظ: updatedPlan.stops.map((stop) => `${String(Math.floor(stop.start / 60)).padStart(2, "0")}:${String(stop.start % 60).padStart(2, "0")} ${stop.name}`) } : {}),
     // The plan's real length and whether it fits the visitor's time, computed here: the model only saw start
@@ -1006,7 +1074,7 @@ export async function POST(request: Request, context: Context) {
   };
   const redactedMessage = redactConversationText(visitorMessage);
   // البلاغات والطوارئ تبقى بنصها الحتمي حرفيًا؛ ما نترك صياغتها للنموذج.
-  if (!mapView && channel !== "call" && decision.intent !== "help" && !typedProposalDecision && !guardTopic) {
+  if (!mapView && channel !== "call" && decision.intent !== "help" && !typedProposalDecision && !guardTopic && !closingNow) {
     const composed = await composeReply({
       message: redactedMessage,
       draft: answer,
@@ -1020,13 +1088,17 @@ export async function POST(request: Request, context: Context) {
       proposalPending,
       // Every stop a pending proposal removes must be named in the reply, not only in the card.
       mustMention: decision.intent === "profile" ? profileMentions
-        : pendingDiff && decision.intent !== "build" ? [...pendingDiff.removed, ...pendingDiff.added].map((item) => item.name) : [],
+        : pendingDiff && decision.intent !== "build" ? [...pendingDiff.removed, ...pendingDiff.added].map((item) => item.name)
+        // The extra pick is the opportunity the visitor would otherwise miss: the rewrite keeps it.
+        : extraPick ? [extraPick.activity.name] : [],
       keptNames: pendingDiff && currentPlan ? currentPlan.stops.filter((stop) => !pendingDiff.removed.some((item) => item.id === stop.act_id)).map((stop) => stop.name) : [],
       language,
       position: here ? originPhrase(here.source, here.name, english) : directionsBrief?.originName,
       nameAliases: new Map([...site.activities.values()].flatMap((activity) => activity.name_en ? [[activity.name, activity.name_en] as [string, string]] : [])),
     });
     answer = composed.text;
+    // The context already records the closing question as asked; the visitor must actually hear it.
+    if (closingAskedNow && !askedClosingQuestion(answer)) answer = `${answer.replace(/[s،,]*$/, "")} ${closingAskedNow}`;
   }
   rememberChatTurn(session.id, redactedMessage, answer);
 
@@ -1191,6 +1263,11 @@ export async function POST(request: Request, context: Context) {
     clarifyOptions,
     clarifyIntent: decision.intent,
     handoff: Boolean(handoffId),
+    extra: extraPick && updatedPlan && !proposalPayload ? {
+      ...sourceForActivity(extraPick.activity, session.catalogVersionId),
+      zoneName: extraPick.zoneName,
+      reasons: [english ? "fits the time and budget you have left" : "يناسب الوقت والميزانية اللي باقية لك"],
+    } : null,
   });
   const ui = surface && validateA2uiMessages(surface).length === 0 ? surface : null;
 
@@ -1210,6 +1287,8 @@ export async function POST(request: Request, context: Context) {
       directions: directionsBrief,
       ...(mapView ? { mapView } : {}),
       handoff: handoffId ? { id: handoffId, status: "OPEN" } : null,
+      // Persona v9: the visitor is done; a voice call ends after this reply is spoken.
+      ...(closingNow ? { closing: true } : {}),
       clock,
       // Audit 1.1/1.2: the reply language, the defaults a fresh plan used (tappable chips that type a
       // correcting sentence) and the one question worth asking. Never the stored profile itself.

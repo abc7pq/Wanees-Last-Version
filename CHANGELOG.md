@@ -19,6 +19,33 @@ All notable changes to WANEES. Dates are in Asia/Riyadh time.
 
 ## Unreleased
 
+### Persona v10: experience first (2026-11-30)
+
+- `wanees-agent-v10`: the v9 flow as one fixed sequence with no clarification or permission questions inside it (infer → pick → schedule and map on screen by themselves → one extra pick → one closing question → goodbye); no waiting filler («لحظة أشوف لك») or announced internal actions on any channel, text included; every zone treated as a whole world (activities, food, cafés, shops, photo corners) combined from the data only, with the visitor's remaining money and time in view; an inferred detail marked in one word; natural closing phrases («يعطيك العافية», «مع السلامة») end the conversation. Facts still come only from the engine.
+- «ولدي مهووس بالطيارات» now finds the activities tagged «طيران» (the live eval's aviation-child persona on Boulevard World used to get «غرندايزر»): the search maps the visitor's plane words to the catalog tag. The eval's Al Baik check now flags only a placed «البيك في منطقة…», not a reply that says it is not here.
+- `app/lib/agent-persona-test.mjs` checks every v10 rule on all three channels; the live eval's v9 behaviour checks (filler, preference questions, «ما أعرف», immersion, one closing question) still apply.
+
+### A tidier «مساري» and a smaller visitor page (2026-11-30)
+
+- «مساري»: each stop now shows its zone, length and price under its time; what WANEES said and assumed sits in one note under the title (with the mascot) instead of a stray paragraph above it; the offers fold sits after the plan's actions; the stop's «خيارات» button looks like a button.
+- `app/app/demo/page.tsx` split without changing behaviour: shared types in `app/app/demo/types.ts`, the session requests in `app/lib/visitor-session.ts`, formatting helpers in `app/lib/visitor-format.ts`, `Icon` and `StartScene` in `app/components/`, and the schedule in `app/components/ItineraryPanel.tsx` (the page keeps the state and passes it down).
+
+### Access code for the demo page (2026-11-29)
+
+- `/e/boulevard-world-demo` can sit behind an access code: set `WANEES_DEMO_ACCESS_CODE` in the visitor app's environment and the page redirects to `/demo-access` («أدخل رمز الدخول») until the code is entered. The browser keeps a hash of the code in an HttpOnly cookie for 30 days; changing the code signs every browser out. Ten tries per address per minute. With no code set there is no gate (local development, CI). `WANEES_DEMO_ACCESS_EVENTS` lists other slugs to gate. Only the pages are gated, not the APIs (`app/lib/demo-access.ts`, `app/middleware.ts`).
+
+### The guide decides: persona v9 (2026-11-29)
+
+- `wanees-agent-v9`: an experienced local guide who infers, decides, recommends, executes, lets the visitor change it, and closes. The first visit request builds and saves the plan as the guide's choice with its reason («اخترت لك جولة من 5، أولها «…» لأنها تناسب وقتك وميزانيتك»), never «وش تفضل؟». A change to a visit that has started is still a proposal the visitor approves.
+- One extra pick after the plan that fits the time and the group's money left, near where the plan ends, said with its reason («وباقي معك تقريبًا 120 ريال وساعتين…»); never added to the plan unless asked, never pushing to spend it all (`app/lib/proactive-guide.ts`).
+- «تبي أعدّل شي أو تبي شي ثاني؟» once per visit; «لا شكرًا» after it, «خلاص كذا» or a goodbye ends the conversation warmly (`closing: true`), and the call (live or browser speech) hangs up after the goodbye (`app/lib/closing.ts`).
+- Thin or generic descriptions are described from the activity's type, tags and zone instead of «ما أعرف», with no invented feature or number.
+- The live call runs tools silently: no «لحظة أشوف لك» before delegating, and at most one natural holding word per call after 4 s of silence.
+- The call's plan stage shows the route map with the schedule, as a saved plan.
+- Replies no longer mention demo, simulated data or the catalog; estimated crowd reads «تقديري».
+- `npm run catalog:gaps`: per-zone report of missing cafés, shops, photo spots and generic descriptions. Synthetic places live only in the test fixture `app/lib/fixtures/guide-test-venue.ts`.
+- Agent eval: v9 behaviour checks on every reply, a `guide-decides` persona, and a behaviour summary.
+
 ### CI build retry and a server deploy script (2026-11-29)
 
 - Every CI build step retries once: next/font fetches Google Fonts at build time and that sometimes fails on a runner.

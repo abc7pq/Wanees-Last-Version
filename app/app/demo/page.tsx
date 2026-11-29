@@ -5,33 +5,13 @@ import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { PITCH_EVENT_SLUG } from "../../../packages/contracts/src/index.ts";
 
-type Stop = { act_id: string; zone: string; start: number; end: number; walk_min: number; wait_min: number; price: number; name: string; note: string };
-type Itinerary = { stops: Stop[]; unfulfilled: string[]; explanations: string[]; total_cost: number };
-type State = { sessionId: string; itineraryId?: string; itinerary: Itinerary | null; now: number; nowText: string; demoMode: boolean };
-type Msg = { role: "agent"; text: string };
-type ViewTransitionLike = { ready?: Promise<unknown>; finished?: Promise<unknown>; updateCallbackDone?: Promise<unknown> } | undefined;
-type AssistantSource = { id: string; name: string; zone?: string; zoneName?: string; durationMin?: number; priceSar?: number; eligibilityKnown?: boolean; sourceRef: string; kind?: "activity" | "location" | "zone"; x?: number; y?: number; type?: string; description?: string; reasons?: string[] };
-type ChatDirections = { targetId: string; targetName: string; totalWalkMin: number; avoided: string[]; crowdedOnRoute: string[] };
-type ChatMsg = { role: "agent" | "user" | "typing"; text: string; options?: AssistantSource[]; ui?: A2uiMessage[] | null; handoff?: boolean; directions?: ChatDirections | null; plan?: Stop[] | null };
-// What the call screen shows right now. It follows the engine's reply for the turn (redesign §4).
-type CallStage = { kind: "base" } | { kind: "cards"; items: AssistantSource[] } | { kind: "plan"; confirmed: boolean } | { kind: "saved" } | { kind: "nav"; targetId: string; targetName: string } | { kind: "map"; view: MapView } | { kind: "proposal" };
-type Alert = { stop_act: string; stop_name: string; zone: string; level: number; text: string; suggestion: { id: string; name: string } };
-type PlanDiff = { removed?: { name: string }[]; added?: { name: string; start?: number }[]; moved?: { name: string; from?: { start: number }; to?: { start: number } }[] };
-type ReplanProposal = { id: string; kind?: "assistant" | "live"; candidate: Itinerary; baseItineraryId?: string; baseLiveRevision?: string; proposalExpiresAt?: string | null; diff: PlanDiff; reason?: string; announcedAt?: string; incentive?: IncentiveDisplay | null };
-type CurrentCrowd = { zone: string; observedAt: string; level: number; source: string; observation?: { measurement?: string; waitMinutes?: number } | null };
-type VisitorOffer = { incentive: IncentiveDisplay; claimed: boolean };
-type EventCatalog = {
-  site: { name: string };
-  zones: { id: string; name: string }[];
-  activities: { id: string; name: string; zone?: string; type?: string; image?: string | null; description?: string; tags?: string[]; min_age?: number | null; interests: string[]; moods: string[] }[];
-  locations?: { id: string; label: string; status: string; type: string; description?: string; zone?: string; aliases?: string[] }[];
-  routeGraph?: { nodes: GpsRouteNode[] };
-};
-type DirectionsStep = { id: string; label: string; type: string; zoneName?: string | null; walkMinFromPrev: number; crowdLevel?: number | null; crowded?: boolean };
-type DirectionsPayload = { origin: { id: string; name: string }; target: { id: string; name: string; kind: string }; arrival: "destination_node" | "zone"; demoRoute: boolean; totalWalkMin: number; mode: string; steps: DirectionsStep[]; pathNodes: { x: number; y: number }[] };
-
+import type { Alert, AssistantSource, CallStage, ChatDirections, ChatMsg, CurrentCrowd, DirectionsPayload, EventCatalog, Itinerary, Msg, PlanDiff, ReplanProposal, State, Stop, VisitorOffer } from "./types";
+import { api, clearDurableSession, durableRequest, durableSessionToken, hasDurableHint, onDurableSessionLost, setDurableHint, setDurableSession, trackDurable } from "@/lib/visitor-session";
+import { arabicMinutes, hardRestart, planPartySize, venueTimeLabel } from "@/lib/visitor-format";
+import { Icon } from "@/components/Icon";
+import { StartScene } from "@/components/StartScene";
+import { ItineraryPanel } from "@/components/ItineraryPanel";
 import { firstFutureDemoStop } from "@/lib/demo-event-target";
-import type { IncentiveDisplay } from "@/lib/incentives/types";
 import { ItineraryTimeRange } from "@/lib/quiz-progress";
 import { clock12, clockRange12 } from "@/lib/clock-format";
 import { applyReplanOutcome, sendReplanDecision, STALE_PROPOSAL_MESSAGE } from "@/lib/replan-decision";
@@ -41,8 +21,6 @@ import type { MapView } from "@/lib/map-request";
 import type { GuideState } from "@/components/PrecisionGuide";
 import { TURN_ICON, bearingDegrees, buildManeuvers, describeManeuver, distanceAlongPath, distanceFromPath, nextManeuver } from "@/lib/maneuvers";
 import { VisitorDialog } from "@/components/VisitorDialog";
-import { VisitRating } from "@/components/VisitRating";
-import { LockScreenNudges } from "@/components/LockScreenNudges";
 import { useWideVisitorLayout } from "@/components/VisitorTabs";
 import { BottomNav } from "@/components/BottomNav";
 import { NearbyPanel, type NearbyPosition } from "@/components/NearbyPanel";
@@ -51,7 +29,7 @@ import { LinkScreen } from "@/components/LinkScreen";
 import { ToastHost, useToasts } from "@/components/Toast";
 import { VISITOR_TABS, parseVisitorPath, tabPath, type VisitorTabId } from "@/lib/visitor-routes";
 import { acceptGpsSample, freshPosition, gpsRetryDelays, simulatedPosition, type GpsSample } from "@/lib/visitor-position-client";
-import { createVenueGeo, hasGeoCalibration, snapVenuePosition, type GpsRouteNode, type VenueNavigation, type VenuePoint } from "@/lib/venue-gps";
+import { createVenueGeo, hasGeoCalibration, snapVenuePosition, type VenueNavigation, type VenuePoint } from "@/lib/venue-gps";
 import { createVoiceCall, type VoiceCallState, type VoiceRecognition, type VoiceReply } from "@/lib/voice-call";
 import type { RealtimeCallHandle } from "@/lib/realtime-call";
 import type { A2uiActionMessage, A2uiMessage } from "@/lib/a2ui";
@@ -76,189 +54,13 @@ const A2uiSurface = dynamic(() => import("@/components/A2uiSurface").then((m) =>
 });
 
 type GpsFix = Extract<ReturnType<typeof snapVenuePosition>, { status: "ready" }>;
+type ViewTransitionLike = { ready?: Promise<unknown>; finished?: Promise<unknown>; updateCallbackDone?: Promise<unknown> } | undefined;
 
 // Every time the visitor reads is 12-hour: «7:00 م».
 const fmt = (m: number) => clock12(m);
 
 
-/** Party size the plan was built for (engine prices are per person); null when the server did not say. */
-function planPartySize(...candidates: unknown[]) {
-  for (const value of candidates) {
-    const size = Number(value);
-    if (Number.isInteger(size) && size >= 1 && size <= 50) return size;
-  }
-  return null;
-}
-
-/** «دقيقة / دقيقتين / ٣ دقائق / ١١ دقيقة» — Arabic counted-noun agreement for minutes. */
-function arabicMinutes(n: number) {
-  return arCount(n, AR_MINUTE);
-}
-
-function venueTimeLabel(value: string, timeZone: string) {
-  // 12-hour with Western digits, matching every other time in the visitor app (5:00 م, 6:30 م…).
-  const options: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit", hourCycle: "h12" };
-  try {
-    return new Date(value).toLocaleTimeString("ar-SA-u-nu-latn", { ...options, timeZone });
-  } catch {
-    return new Date(value).toLocaleTimeString("ar-SA-u-nu-latn", { ...options, timeZone: "Asia/Riyadh" });
-  }
-}
-
-// A full page load that lands on `target` (or the current URL) and survives a same-document
-// navigation racing it: Chromium drops a pending load when history.pushState/replaceState commits
-// (the tab-path sync or a nudge cleanup can do that), which left «زيارة جديدة» on the old plan.
-// The watchdog re-issues the load until the page actually unloads.
-function hardRestart(target?: string) {
-  const here = window.location.pathname + window.location.search;
-  const url = target ?? here;
-  let attempts = 0;
-  let unloading = false;
-  window.addEventListener("pagehide", () => { unloading = true; }, { once: true });
-  const go = () => {
-    attempts += 1;
-    if (url === here) location.reload();
-    else location.replace(url);
-  };
-  go();
-  const timer = window.setInterval(() => {
-    if (unloading || attempts >= 4) { window.clearInterval(timer); return; }
-    go();
-  }, 1200);
-}
-
-// جلسة المتصفح تعتمد على HttpOnly cookie؛ يبقى الرمز في الذاكرة فقط عند
-// تعطيل cookie session كمسار توافق مؤقت.
-let durableToken = "";
-let durableSessionActive = false;
 const DEFAULT_EVENT_SLUG = "boulevard-world-demo";
-
-function Icon({ name, size = 18 }: { name: string; size?: number }) {
-  const paths: Record<string, React.ReactNode> = {
-    compass: <><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5L16 8Z"/></>,
-    bolt: <path d="m13 2-3 9h7l-8 11 2-9H6l7-11Z"/>,
-    people: <><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
-    map: <><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></>,
-    walk: <><circle cx="13" cy="4" r="2"/><path d="m7 21 3-6 2-3 3 2 2 4m-6-6-3-1-3 4m6-4 2-5 4 2"/></>,
-    price: <><path d="M20 13 11 22l-9-9V2h11l9 9a1.4 1.4 0 0 1-2 2Z"/><circle cx="7" cy="7" r="1"/></>,
-    clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
-    crowd: <><circle cx="12" cy="8" r="3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1M4 9a2.5 2.5 0 0 0 0 5m16-5a2.5 2.5 0 0 1 0 5"/></>,
-    send: <><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></>,
-    phone: <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"/>,
-    mic: <><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></>,
-    micOff: <><path d="M15 9.3V5a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 5 2.2M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.4 2.3M12 18v4M8 22h8M3 3l18 18"/></>,
-    gift: <><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9M12 8S10.5 3 8 3a2.5 2.5 0 0 0 0 5h4Zm0 0s1.5-5 4-5a2.5 2.5 0 0 1 0 5h-4Z"/></>,
-    chat: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>,
-    play: <><path d="m8 5 12 7-12 7V5Z"/></>,
-    rotate: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3"/></>,
-    shuffle: <><path d="m18 14 4 4-4 4m0-20 4 4-4 4M2 18h2.5a6 6 0 0 0 4.2-1.7l6.6-6.6A6 6 0 0 1 19.5 8H22M2 6h2.5a6 6 0 0 1 4.2 1.7l1.2 1.2m4.2 4.2 1.2 1.2a6 6 0 0 0 4.2 1.7H22"/></>,
-    question: <><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.7c-1.1 1.1-1.9 1.5-1.9 3m0 3h.01"/></>,
-    check: <path d="m5 12 4 4L19 6"/>,
-    more: <><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></>,
-    share: <><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4m-7.6 6.8 7.6 4.4"/></>,
-    trash: <><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></>,
-    close: <path d="m18 6-12 12M6 6l12 12"/>,
-    clockAdd: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2m4-10v4m-2-2h4"/></>,
-    back: <><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></>,
-    sparkles: <><path d="M12 3l1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7L12 3Z"/><path d="m18.5 14.5.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/></>,
-    user: <><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></>,
-    heart: <path d="M19 14c1.5-1.5 3-3.3 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7 7-7Z"/>,
-    family: <><circle cx="7" cy="6" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="12" cy="13" r="2"/><path d="M3 21v-4a4 4 0 0 1 4-4m14 8v-4a4 4 0 0 0-4-4M9 21v-1.5a3 3 0 0 1 6 0V21"/></>,
-    moon: <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>,
-    smile: <><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></>,
-    wallet: <><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M21 11h-5a2 2 0 0 0 0 4h5v-4Z"/></>,
-    coins: <><circle cx="9" cy="9" r="6"/><path d="M18.1 10.4a6 6 0 1 1-7.7 7.7M8 7h1.5v4"/></>,
-    gem: <><path d="M6 3h12l4 6-10 12L2 9l4-6Z"/><path d="M2 9h20M12 21 8 9l4-6 4 6-4 12"/></>,
-    infinity: <path d="M12 12c-2-2.7-4-4-6-4a4 4 0 0 0 0 8c2 0 4-1.3 6-4Zm0 0c2 2.7 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.3-6 4Z"/>,
-    ticket: <><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4V8Z"/><path d="M13 6v2m0 3v2m0 3v2"/></>,
-    mountain: <><path d="m3 20 6-11 4 6 3-4 5 9H3Z"/><path d="m7.5 12 1.5 1.5L11 12"/></>,
-    utensils: <path d="M4 3v7a3 3 0 0 0 3 3v8M7 3v6m3-6v7a3 3 0 0 1-3 3m10 8V3c-2 1-3 3.5-3 7 0 2 1 3 3 3"/>,
-    landmark: <path d="M3 21h18M5 21V11m4 10V11m6 10V11m4 10V11M2 11l10-7 10 7H2Z"/>,
-    gamepad: <><rect x="2" y="6" width="20" height="12" rx="6"/><path d="M6 12h4M8 10v4m7-2h.01M18 10h.01"/></>,
-    bag: <><path d="M6 7h12l1 14H5L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/></>,
-    coffee: <path d="M17 8h1a4 4 0 0 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8ZM6 2v2m4-2v2m4-2v2"/>,
-    leaf: <><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.4 5.1-6"/></>,
-    timer: <><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/></>,
-    home: <><path d="m3 11 9-7.500 9 7.500"/><path d="M5.500 9.500V20h13V9.500M10 20v-5.500h4V20"/></>,
-    plan: <><rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M8 3v4m8-4v4M3.500 10h17m-12 4.500 2 2 4-4"/></>,
-    pin: <><path d="M12 21s7-6.200 7-11.500a7 7 0 0 0-14 0C5 14.800 12 21 12 21Z"/><circle cx="12" cy="9.500" r="2.500"/></>,
-    chevron: <path d="m14.500 6-6 6 6 6"/>,
-    pencil: <><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.500 6.500 4 4"/></>,
-    plus: <path d="M12 5v14M5 12h14"/>,
-  };
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name] ?? paths.compass}</svg>;
-}
-async function api(op: string, payload: Record<string, unknown> = {}) {
-  const res = await fetch("/api/session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ op, ...payload }),
-  });
-  const data = await res.json();
-  if (!res.ok || data.error) throw new Error(data.error ?? `HTTP ${res.status}`);
-  return data;
-}
-
-// Called once when a request of an active visit answers 401/404: the cookie is gone or the session
-// expired (24 h) while the page stayed open. The page restarts the visit instead of saying «تعذر الاتصال».
-let durableSessionLost: (() => void) | null = null;
-
-async function durableRequest(path: string, options: RequestInit = {}) {
-  const token = durableToken;
-  const headers = new Headers(options.headers);
-  headers.set("Content-Type", "application/json");
-  if (token) headers.set("x-wanees-session-token", token);
-  const res = await fetch(path, { ...options, headers, credentials: "include" });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const error = new Error(data?.error?.code ?? `HTTP ${res.status}`) as Error & { status?: number; code?: string };
-    error.status = res.status;
-    error.code = data?.error?.code;
-    if (durableSessionActive && (error.code === "SESSION_TOKEN_REQUIRED" || error.code === "SESSION_NOT_FOUND")) {
-      durableSessionActive = false;
-      durableSessionLost?.();
-    }
-    throw error;
-  }
-  return data;
-}
-
-// The visitor cookie is HttpOnly, so the page cannot see it. This flag only records that this
-// browser started a session for the event, so a first visit skips the restore GET (which answers
-// 401 SESSION_TOKEN_REQUIRED without a cookie). It holds no token or identity.
-const durableHintKey = (eventSlug: string) => `wanees_durable_hint:${eventSlug}`;
-function setDurableHint(eventSlug: string, on: boolean) {
-  try {
-    if (on) localStorage.setItem(durableHintKey(eventSlug), "1");
-    else localStorage.removeItem(durableHintKey(eventSlug));
-  } catch {}
-}
-function hasDurableHint(eventSlug: string) {
-  try { return localStorage.getItem(durableHintKey(eventSlug)) === "1"; } catch { return false; }
-}
-
-function trackDurable(eventSlug: string, metricName: string, extra: Record<string, unknown> = {}) {
-  if (!durableSessionActive) return;
-  void durableRequest(`/api/v1/events/${encodeURIComponent(eventSlug)}/analytics`, {
-    method: "POST",
-    body: JSON.stringify({ metricName, ...extra }),
-  }).catch(() => {});
-}
-
-/** A pale festival skyline behind the mascot on «ابدأ مع ونيس» (decorative; a generic wheel, towers and palms). */
-function StartScene() {
-  return (
-    <svg className="start-skyline" aria-hidden="true" viewBox="0 0 390 170" preserveAspectRatio="xMidYMax meet" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <g opacity="0.55">
-        <circle cx="318" cy="92" r="40"/><circle cx="318" cy="92" r="5"/>
-        <path d="M318 52v80M278 92h80M290 64l56 56M346 64l-56 56M300 170l18-78 18 78"/>
-        <path d="M22 170V96l14-8 14 8v74M70 170V70l10-14 10 14v100M106 170v-52h20v52M234 170v-44h18v44M258 170v-66l8-10 8 10v66"/>
-        <path d="M150 170c0-30 2-52 4-70m0 0c-8-10-20-12-30-6m30 6c2-12 12-18 24-16m-24 16c-2-12-12-20-22-18m22 18c8-6 20-6 28 2"/>
-      </g>
-      <path d="M0 169h390" opacity="0.35"/>
-    </svg>
-  );
-}
 
 // Not exported: a page module may only export Next.js page fields, or `next build` fails.
 // /events/[slug] renders this page's default export; the slug and the legacy fallback come from the URL.
@@ -662,8 +464,7 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
         if (!res.ok) throw new Error(data?.error?.code ?? `HTTP ${res.status}`);
         return data;
       });
-      durableToken = typeof session.data.token === "string" ? session.data.token : "";
-      durableSessionActive = true;
+      setDurableSession(session.data.token);
       sessionRef.current = session.data.sessionId;
       modeRef.current = "durable";
       setDurableHint(eventSlug, true);
@@ -718,8 +519,7 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
         trackDurable(eventSlug, "time_to_plan_seconds", { metricValue: Math.round((Date.now() - visitorEnteredAt.current) / 1000) });
       }
     } catch (error) {
-      durableToken = "";
-      durableSessionActive = false;
+      clearDurableSession();
       if (error instanceof Error && error.message === "VISITOR_REGISTRATION_REQUIRED") {
         setGuest(null);
         setRegistrationRequired(true);
@@ -771,7 +571,7 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
       if (modeRef.current === "durable") {
         const res = await fetch(`/api/v1/events/${encodeURIComponent(eventSlug)}/session`, {
           method: "DELETE",
-          headers: durableToken ? { "x-wanees-session-token": durableToken } : undefined,
+          headers: durableSessionToken() ? { "x-wanees-session-token": durableSessionToken() } : undefined,
           credentials: "include",
         });
         if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
@@ -780,8 +580,7 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
         const res = await fetch(`/api/session?session=${encodeURIComponent(sessionRef.current)}`, { method: "DELETE" });
         if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
       }
-      durableToken = "";
-      durableSessionActive = false;
+      clearDurableSession();
       sessionRef.current = "";
       modeRef.current = "legacy";
       // Back to the event's start screen on its entry path, not a /plan or /map URL with no plan.
@@ -1238,9 +1037,9 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
   const noteCallReply = (data: { intent?: string; itinerary?: Itinerary | null; proposal?: { id?: string } | null; directions?: ChatDirections | null; sources?: AssistantSource[]; mapView?: MapView }) => {
     if (data.mapView) { displayAssistantMap(data.mapView, true); return; }
     if (data.proposal?.id) { setCallStage({ kind: "proposal" }); return; }
-    // A plan the engine just built is shown as a schedule to look at; the confirmation comes after the
-    // visitor says yes and the saved plan has been read back from the server (confirmPlanInCall).
-    if (data.itinerary) { setCallStage({ kind: "plan", confirmed: false }); return; }
+    // v9: a plan that comes with no proposal is already the visitor's active plan (the engine stored it), so
+    // it shows as saved, with its map, without asking. A change to a started visit arrives as a proposal above.
+    if (data.itinerary) { setCallStage({ kind: "plan", confirmed: true }); return; }
     const cards = ["search", "location", "alternatives", "schedule"].includes(data.intent ?? "") && Array.isArray(data.sources)
       ? data.sources.filter((source) => source?.id && source?.name).slice(0, 3) : [];
     // Several options («وش فيه عروض؟») are shown side by side even when the reply also names the nearest
@@ -1307,7 +1106,7 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
         if (fromCall) noteCallReply(data);
         else if (data.mapView) displayAssistantMap(data.mapView);
         // In a call the proposal is answered on the call screen or by voice, so the call keeps listening.
-        return { text: data.message, needsReview: Boolean(data.proposal) && !fromCall };
+        return { text: data.message, needsReview: Boolean(data.proposal) && !fromCall, endsCall: fromCall && Boolean(data.closing) };
       }
       const st = await api("chat", { sessionId, text });
       if (sessionRef.current !== sessionId) return null;
@@ -1430,6 +1229,8 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
       facts: data.facts ?? null,
       ...(data.mapView ? { mapView: data.mapView } : {}),
       proposal: data.proposal ? { pending: true, note: "الاقتراح ظاهر للزائر وينتظر موافقته الصريحة في المكالمة" } : null,
+      ...(data.itinerary?.stops?.length && !data.proposal ? { plan: { saved: true, note: "المسار محفوظ في جدوله ومعروض على الشاشة مع خريطته؛ لا تطلب منه يعتمده" } } : {}),
+      ...(data.closing ? { closing: true, note: "الزائر أنهى طلبه: ودّعه بجملة دافئة بدون سؤال، ثم استدعِ end_call" } : {}),
       handoff: Boolean(data.handoff),
     };
   };
@@ -1582,6 +1383,8 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
       // A change that needs the visitor's yes stays inside the call: the proposal is on the call screen
       // with its two buttons, and the call resumes with one tap after they answer.
       onReview: () => setVoiceState("paused"),
+      // v9: after «لا شكرًا» the goodbye is spoken and the call closes by itself.
+      onEnded: () => closeVoice(),
     });
     voiceCallRef.current = call;
     setVoiceMode("browser");
@@ -1973,8 +1776,7 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
       const plan = await durableRequest(`/api/v1/events/${encodeURIComponent(eventSlug)}/itinerary`)
         .catch((error: { status?: number }) => { if (error?.status === 404) return null; throw error; });
       if (cancelled) return;
-      durableToken = typeof session.data.token === "string" ? session.data.token : "";
-      durableSessionActive = true;
+      setDurableSession(session.data.token);
       sessionRef.current = session.data.sessionId;
       modeRef.current = "durable";
       itineraryIdRef.current = plan?.data?.itineraryId ?? "";
@@ -2004,20 +1806,19 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
     restoreDurable().catch((error: { status?: number }) => {
       // Cookie gone or session expired: stop probing on later loads.
       if (error?.status === 401 || error?.status === 404) setDurableHint(eventSlug, false);
-      durableToken = "";
-      durableSessionActive = false;
+      clearDurableSession();
       modeRef.current = "legacy";
     });
     // The visit ended under an open page (cookie expired or cleared): say so once and start over,
     // so the visitor lands on the start screen instead of a plan that no longer answers.
-    durableSessionLost = () => {
+    onDurableSessionLost(() => {
       setDurableHint(eventSlug, false);
-      durableToken = "";
+      clearDurableSession();
       modeRef.current = "legacy";
       setMessages((m) => [...m.filter((x) => x.role !== "typing"), { role: "agent", text: "انتهت جلسة زيارتك، نبدأ لك من جديد…" }]);
       window.setTimeout(() => hardRestart(urlSynced ? `/e/${encodeURIComponent(eventSlug)}${window.location.search}` : undefined), 2500);
-    };
-    return () => { cancelled = true; durableSessionLost = null; };
+    });
+    return () => { cancelled = true; onDurableSessionLost(null); };
   }, [eventSlug]);
 
   useEffect(() => {
@@ -2507,109 +2308,30 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
           hidden={callShown || Boolean(airGuide && guideOpen)}
           badges={{ itinerary: replanProposal ? "1" : null }}
           icon={navIcon} />
-        <section id="visitor-panel-itinerary" className="visitor-itinerary"
-          role="region" aria-labelledby={wideLayout ? "visitor-itinerary-title" : "visitor-tab-itinerary"}
-          tabIndex={wideLayout ? undefined : 0} hidden={!itineraryVisible}>
-          {!it && modeRef.current === "durable" && (
-            <div className="opening-understood" role="status">
-              <p className="opening-reply"><Icon name="mic" size={15}/> مسارك يتكوّن مع المكالمة: قل لونيس مين معك ووش تحبون، ويرتّبها لك. أو اكتب له جملة في تبويب «ونيس».</p>
-            </div>
-          )}
-          {it && <>
-          {modeRef.current === "durable" && <details className="visitor-offers" onToggle={(event) => { if (event.currentTarget.open) void refreshOffers(); }}>
-            <summary>حوافز متاحة لزيارتك</summary>
-            {offerMessage && <p role="status">{offerMessage}</p>}
-            {visitorOffers === null && !offerMessage && <p role="status">جارٍ التحقق من الحوافز…</p>}
-            {visitorOffers?.length === 0 && <p>لا توجد حوافز متاحة الآن.</p>}
-            {visitorOffers?.map(({ incentive, claimed }) => <article key={incentive.incentiveId}>
-              <strong>{incentive.titleAr} · {incentive.valueLabelAr}</strong>
-              <p>{incentive.reasonAr}</p>
-              {incentive.locationLabelAr && <p>{incentive.locationLabelAr}</p>}
-              {incentive.expiresAt && <small>ينتهي {venueTimeLabel(incentive.expiresAt, eventTimezone)}</small>}
-              <button type="button" className="link-btn" disabled={claimed || claimingOffer} onClick={() => claimOffer(incentive.incentiveId)}>{claimed ? "طُلبت الاستفادة" : "اطلب الاستفادة"}</button>
-            </article>)}
-          </details>}
-          {(openingReply || assumptions.length > 0) && <div className="opening-understood" role="status">
-            {openingReply && <p className="opening-reply"><Icon name="chat" size={15}/> {openingReply}</p>}
-            {assumptions.length > 0 && <div className="chips assumption-chips" role="group" aria-label="افتراضات الجولة، اضغط عشان تصححها">
-              <span>افترضت:</span>
-              {assumptions.map((assumption) => (
-                <button key={assumption.key} type="button" className="chip" title={assumption.message} onClick={() => {
-                  setAssumptions((list) => list.filter((item) => item.key !== assumption.key));
-                  setOpeningReply("");
-                  setActiveTab("assistant");
-                  void sendChat(assumption.message);
-                }}>{assumption.label}</button>
-              ))}
-            </div>}
-          </div>}
-          <div className="sec plan-head">
-            {callMinimized && voiceOpen && <button type="button" className="btn-icon plan-back" aria-label="ارجع إلى المكالمة" onClick={() => setCallMinimized(false)}><Icon name="chevron" size={20}/></button>}
-            <div>
-              <h2 id="visitor-itinerary-title">مسارك الليلة</h2>
-              {it.stops.length > 0 && <small>{clockRange12(it.stops[0].start, it.stops[it.stops.length - 1].end)}</small>}
-            </div>
-            {modeRef.current === "durable" && liveStatus === "live" && (venueOpen || isPitch) && <span className="plan-live" aria-hidden="true"><i /> LIVE</span>}
-            <span className="total"><Icon name="price" size={15}/>{partyCount > 1 ? `${it.total_cost * partyCount} ريال ${forParty(partyCount)}` : `${it.total_cost} ريال للأنشطة`}</span>
-          </div>
-          <div className="plan-filter" role="group" aria-label="أي محطات أعرض؟">
-            <button type="button" aria-pressed={planFilter === "today"} onClick={() => setPlanFilter("today")}>اليوم</button>
-            <button type="button" aria-pressed={planFilter === "upcoming"} onClick={() => setPlanFilter("upcoming")}>قادم</button>
-          </div>
-          <div className="rail plan-list">
-            {planFilter === "upcoming" && it.stops.every((stop) => stop.end <= now) && <p className="plan-empty">ما بقي محطات جاية الليلة.</p>}
-            {it.stops.map((s, i) => {
-              const past = s.end <= now;
-              if (planFilter === "upcoming" && past) return null;
-              const cur = !closedPreview && s.start <= now && s.end > now;
-              // Engine prices are per person; a group also sees what this stop costs them all.
-              const price = stopPriceLabel(s.price, partyCount);
-              return (
-                <div key={i} className={`stop${past ? " past" : ""}${cur ? " current" : ""}`}>
-                  <span className="node" />
-                  {i > 0 && it.stops[i - 1].zone !== s.zone && (
-                    <div className="walk"><Icon name="walk" size={15}/> {s.walk_min} د مشي{s.wait_min >= 5 ? <> · <Icon name="clock" size={14}/> انتظار {s.wait_min} د</> : ""}</div>
-                  )}
-                  <div className="stop-card has-art">
-                    <ActivityArt kind={activityKind(s.act_id)} image={activityImage(s.act_id)} label={s.name} />
-                    <div className="s-time"><Icon name="clock" size={14}/><ItineraryTimeRange start={s.start} end={s.end} />{cur && <b className="now-tag">الآن</b>}</div>
-                    <div className="s-name">{s.name}</div>
-                    <div className="s-meta">
-                      <span className="price"><Icon name="price" size={14}/>{price.perPerson}</span>
-                      {price.group && <span className="price-group">{price.group}</span>}
-                      <span><Icon name="clock" size={14}/>{s.end - s.start} د</span>
-                    </div>
-                    {s.note && <div className="s-note">↳ {s.note}</div>}
-                    <div className="stop-actions">
-                      {/* Walking directions for a stop live in its «خيارات» sheet, so the row stays as light as the approved design. */}
-                      <button type="button" className="btn-icon stop-more" aria-haspopup="dialog" aria-label={`خيارات ${s.name}`} title="خيارات" onClick={(event) => { stopMenuOpener.current = event.currentTarget; setStopMenuId(s.act_id); }}><Icon name="more" size={18}/></button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {it.stops.length > 0 && (
-            <div className="plan-actions" role="group" aria-label="إجراءات المسار">
-              <button type="button" onClick={() => { selectTab("assistant"); setHomeView("chat"); requestAnimationFrame(() => chatInputRef.current?.focus()); showToast("قل لي وش تبي تغيّر، مثل: «بدّل العرض» أو «شيل آخر محطة»."); }}><Icon name="pencil" size={20}/> تعديل</button>
-              <button type="button" disabled={chatPending} onClick={() => { selectTab("assistant"); void sendChat("رشّح لي نشاط يناسب ذوقي"); }}><Icon name="plus" size={20}/> إضافة محطة</button>
-              <button type="button" onClick={() => void sharePlan()}><Icon name="share" size={20}/> مشاركة</button>
-            </div>
-          )}
-
-          {modeRef.current === "durable" && !isPitch && (
-            <LockScreenNudges eventSlug={eventSlug} openPath={urlSynced ? `/e/${encodeURIComponent(eventSlug)}` : onEventsPath ? `/events/${encodeURIComponent(eventSlug)}` : "/demo"}
-              seenNudgeIds={() => [...seenNudgesRef.current]} />
-          )}
-          <div className="sec">
-            <span>ليش هذا المسار؟</span>
-            <button className="link-btn" onClick={(event) => openReasons(event.currentTarget)}>عرض</button>
-          </div>
-          {modeRef.current === "durable" && !isPitch && visitOver && (
-            <VisitRating visitKey={`${eventSlug}:${state?.sessionId ?? "visit"}`} onRate={(value) => trackDurable(eventSlug, "visit_rating", { metricValue: value })} />
-          )}
-          </>}
-        </section>
+        <ItineraryPanel itinerary={it} now={now} closedPreview={closedPreview} partyCount={partyCount}
+          durable={modeRef.current === "durable"} isPitch={isPitch} live={liveStatus === "live" && (venueOpen || isPitch)}
+          wideLayout={wideLayout} visible={itineraryVisible} eventSlug={eventSlug} eventTimezone={eventTimezone}
+          nudgeOpenPath={urlSynced ? `/e/${encodeURIComponent(eventSlug)}` : onEventsPath ? `/events/${encodeURIComponent(eventSlug)}` : "/demo"}
+          visitOver={visitOver} visitKey={`${eventSlug}:${state?.sessionId ?? "visit"}`} chatPending={chatPending}
+          planFilter={planFilter} onPlanFilter={setPlanFilter}
+          openingReply={openingReply} assumptions={assumptions}
+          onAssumption={(assumption) => {
+            setAssumptions((list) => list.filter((item) => item.key !== assumption.key));
+            setOpeningReply("");
+            setActiveTab("assistant");
+            void sendChat(assumption.message);
+          }}
+          offers={{ list: visitorOffers, message: offerMessage, claiming: claimingOffer, onOpen: () => void refreshOffers(), onClaim: (id) => void claimOffer(id) }}
+          onBackToCall={callMinimized && voiceOpen ? () => setCallMinimized(false) : undefined}
+          activityKind={activityKind} activityImage={activityImage}
+          zoneName={(zoneId) => eventCatalog?.zones.find((zone) => zone.id === zoneId)?.name ?? ""}
+          onStopMenu={(stop, opener) => { stopMenuOpener.current = opener; setStopMenuId(stop.act_id); }}
+          onEdit={() => { selectTab("assistant"); setHomeView("chat"); requestAnimationFrame(() => chatInputRef.current?.focus()); showToast("قل لي وش تبي تغيّر، مثل: «بدّل العرض» أو «شيل آخر محطة»."); }}
+          onAddStop={() => { selectTab("assistant"); void sendChat("رشّح لي نشاط يناسب ذوقي"); }}
+          onShare={() => void sharePlan()}
+          onReasons={openReasons}
+          seenNudgeIds={() => [...seenNudgesRef.current]}
+          onRate={(value) => trackDurable(eventSlug, "visit_rating", { metricValue: value })} />
         {showWhy && !dirSheet && (
             <VisitorDialog label="ليش هذا المسار؟" opener={reasonsOpener.current} onClose={() => setShowWhy(false)}>
                 <div className="why-card">
@@ -2780,6 +2502,8 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
               : callStage.kind === "nav"
               ? <VenueGeoMap stops={it?.stops ?? []} eventSlug={eventSlug} focusId={!mapPath ? callStage.targetId : null} path={mapPath}
                   me={airGuide ? { x: airGuide.x, y: airGuide.y, target: airGuide.target, heading: airGuide.heading ?? null, accuracyM: airGuide.accuracyM ?? null } : null} crowd={liveCrowd} />
+              : callStage.kind === "plan" && it?.stops.length
+              ? <VenueGeoMap stops={it.stops} eventSlug={eventSlug} crowd={liveCrowd} />
               : null}
             onStart={() => void startVoice()}
             onEnd={closeVoice}

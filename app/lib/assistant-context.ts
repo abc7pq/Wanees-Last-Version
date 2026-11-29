@@ -27,6 +27,10 @@ export type AssistantContext = {
   stopFeedback: StopFeedback[];
   /** Live calls started in this visit, so a later call resumes instead of greeting from scratch. */
   callCount: number;
+  /** «تبي شي ثاني؟» was asked in this visit: it is asked once, never again (persona v9). */
+  closingAsked?: boolean;
+  /** The last assistant turn asked it, so a plain «لا شكرًا» now ends the conversation. */
+  closingPending?: boolean;
   updatedAt: string;
 };
 
@@ -80,13 +84,15 @@ export function readAssistantContext(value: unknown, expiresAt: Date | null | un
     spokenPosition: readSpokenPosition(raw.spokenPosition),
     stopFeedback: readStopFeedback(raw.stopFeedback),
     callCount: typeof raw.callCount === "number" && Number.isInteger(raw.callCount) && raw.callCount >= 0 ? Math.min(raw.callCount, 1000) : 0,
+    ...(raw.closingAsked === true ? { closingAsked: true } : {}),
+    ...(raw.closingPending === true ? { closingPending: true } : {}),
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : expiresAt.toISOString(),
   };
 }
 
 export function mergeAssistantContext(
   current: AssistantContext | null,
-  patch: Partial<Pick<AssistantContext, "lastSearchIds" | "lastLocationIds" | "lastSuggestedActivityId" | "mapTargetIds" | "stopFeedback" | "callCount">>
+  patch: Partial<Pick<AssistantContext, "lastSearchIds" | "lastLocationIds" | "lastSuggestedActivityId" | "mapTargetIds" | "stopFeedback" | "callCount" | "closingAsked" | "closingPending">>
     & { pendingStopChange?: PendingStopChange | null; spokenPosition?: AssistantContext["spokenPosition"] | null },
   now = new Date(),
 ) {
@@ -100,6 +106,8 @@ export function mergeAssistantContext(
     spokenPosition: patch.spokenPosition === undefined ? current?.spokenPosition : patch.spokenPosition ?? undefined,
     stopFeedback: patch.stopFeedback ? readStopFeedback(patch.stopFeedback) : current?.stopFeedback ?? [],
     callCount: patch.callCount ?? current?.callCount ?? 0,
+    ...((patch.closingAsked ?? current?.closingAsked) ? { closingAsked: true } : {}),
+    ...((patch.closingPending ?? current?.closingPending) ? { closingPending: true } : {}),
     updatedAt: now.toISOString(),
   };
   return next;

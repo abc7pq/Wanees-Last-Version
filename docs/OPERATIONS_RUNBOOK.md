@@ -25,6 +25,12 @@ Set these values in the visitor and admin deployments:
   and are not affected. Behind Caddy the comparison uses `X-Forwarded-Proto` and `X-Forwarded-Host`.
   Pages carry a per-response script nonce (`Content-Security-Policy` from `middleware.ts`); an inline
   `<script>` without the nonce does not run.
+- `WANEES_DEMO_ACCESS_CODE` (optional, visitor app): an access code in front of the demo page. When set,
+  `/e/<slug>` for each slug in `WANEES_DEMO_ACCESS_EVENTS` (comma-separated, default `boulevard-world-demo`)
+  redirects to `/demo-access` until the visitor enters it. The browser keeps a SHA-256 of the code in the
+  HttpOnly cookie `wanees_demo_access` for 30 days, so changing the code and restarting signs everyone out.
+  The code lives only in the host's environment (`/etc/wanees/app.env` on the VPS), never in Git. It gates
+  pages only: the `/api/` routes, kiosks and native clients are unchanged. Leave it unset for `test:ui`.
 - `WANEES_DB_POOL_MAX`: database connections one server process may open (1–100, default 20). Each process
   has one pool, shared by the app and the engine. Add up every process on the same database (visitor, admin,
   extra instances, cron jobs) and keep the total under PostgreSQL's `max_connections` (100 by default), or

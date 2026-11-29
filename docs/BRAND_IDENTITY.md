@@ -84,7 +84,7 @@
 | الشعار والتميمة | `app/components/Brand.tsx` (`BrandLogo`, `Mascot`) · `admin/app/brand.tsx` |
 | الأصول | `app/public/brand/` و `admin/public/brand/`: `logo.webp`, `logo-white.webp`, `pin.webp`, `mascot-*.webp`, `mascot-head.webp`, `waves-light.webp`, `waves-dark.webp`, `pattern.webp` |
 | أيموجيات التقييم | `app/public/brand/emoji-{meh,okay,good,great,amazing}.webp`: الوجوه الخمسة من ملف «الأيموجيات» (ما عجبتني، عادية، حلوة، مرة حلوة، خيالية)، مقصوصة بدون النص لأن النص يُكتب في الواجهة. تُستخدم في `app/components/VisitRating.tsx` |
-| أيقونات الواجهة | `app/components/UiIcon.tsx` و `Icon` في `app/app/demo/page.tsx`: خطوط مستديرة رفيعة بلا إيموجي. الإيموجي مسموح في نص الرسائل فقط |
+| أيقونات الواجهة | `app/components/UiIcon.tsx` و `app/components/Icon.tsx`: خطوط مستديرة رفيعة بلا إيموجي. الإيموجي مسموح في نص الرسائل فقط |
 | الوضع الداكن | `app/app/globals.css` (قسم «Dark mode» آخر الملف) و `app/lib/visitor-theme.ts` و `app/components/ThemeChoice.tsx` |
 | الأيقونات | `app/app/icon.png`, `admin/app/icon.png`, `app/public/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` |
 

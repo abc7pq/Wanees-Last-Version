@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { API_CONTRACT_VERSION } from "../packages/contracts/src/index.ts";
 import { contentSecurityPolicy, createNonce, isForeignStateChange, parseAllowedOrigins } from "../packages/contracts/src/web-security.ts";
+import { DEMO_ACCESS_COOKIE, DEMO_ACCESS_PATH, demoAccessCode, gatedEvents, hasDemoAccess, isGatedPath, publicUrl } from "./lib/demo-access.ts";
 
 function requestId(value: string | null) {
   return value && value.length <= 120 && /^[a-zA-Z0-9._:-]+$/.test(value) ? value : crypto.randomUUID();
@@ -8,7 +9,7 @@ function requestId(value: string | null) {
 
 // Audit 6.3: a browser on another site cannot change a visit (403 before any route runs), and pages
 // only run scripts that carry this response's nonce. Native apps, kiosks and webhooks send no Origin.
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const isApi = request.nextUrl.pathname.startsWith("/api/");
   const id = requestId(request.headers.get("x-request-id"));
   const headers = new Headers(request.headers);
@@ -27,6 +28,17 @@ export function middleware(request: NextRequest) {
     const response = NextResponse.next({ request: { headers } });
     response.headers.set("x-request-id", id);
     return response;
+  }
+
+  // The demo page asks for the access code first (WANEES_DEMO_ACCESS_CODE; no code set, no gate).
+  const accessCode = demoAccessCode();
+  if (accessCode) {
+    const events = gatedEvents();
+    if (isGatedPath(request.nextUrl.pathname, events) && !(await hasDemoAccess(request.cookies.get(DEMO_ACCESS_COOKIE)?.value, accessCode))) {
+      const query = new URLSearchParams({ next: `${request.nextUrl.pathname}${request.nextUrl.search}` });
+      const location = publicUrl(`${DEMO_ACCESS_PATH}?${query}`, request.headers, request.url);
+      return new NextResponse(null, { status: 307, headers: { location, "x-request-id": id, "cache-control": "no-store" } });
+    }
   }
 
   // Pages: Next reads the nonce from the request's CSP header and puts it on its own scripts.

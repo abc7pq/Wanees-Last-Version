@@ -63,11 +63,52 @@ for (const channel of ["text", "voice", "call"]) {
   assert.match(prompt, /لا تحكي قصص/, `${channel}: no stories`);
   assert.doesNotMatch(prompt, /ثم مبادرة وحدة إذا تفيد/, `${channel}: no routine proactive add-on`);
 }
-assert.match(personaInstructions("call"), /والشاشة تعرض الخريطة والمحطات/, "the call explains while the screen shows");
+assert.match(personaInstructions("call"), /الشاشة تعرض الجدول والخريطة لحالها/, "the call explains while the screen shows the schedule and map");
 assert.match(personaInstructions("call"), /افتح الخريطة[\s\S]*ask_wanees_engine[\s\S]*mapView/, "map commands require the engine result, not a verbal promise");
 for (const channel of ["text", "voice", "call"]) assert.match(personaInstructions(channel), /صوتك وشخصيتك رجل سعودي/, `${channel}: the male Saudi persona`);
-assert.match(personaInstructions("call"), /استدعِ confirm_plan، وبعد ما ترجع saved:true/, "the plan is confirmed aloud only after the system verified it");
-for (const rule of ["# الأداء الصوتي", "لا تكرري نفس عبارة الانتظار", "بنبرة هادئة ومطمئنة وواضحة"]) assert.ok(personaInstructions("call").includes(rule), `call voice rule: ${rule}`);
+assert.match(personaInstructions("call"), /plan.saved فهي محفوظة في جدوله: لا تطلب منه يعتمدها/, "a saved plan is not put up for approval");
+assert.match(personaInstructions("call"), /لا تقل «أضفت» قبل ما ترجع saved:true/, "nothing is claimed before the system verified it");
+for (const rule of ["# الأداء الصوتي", "الأدوات تشتغل بصمت", "بنبرة هادئة ومطمئنة وواضحة"]) assert.ok(personaInstructions("call").includes(rule), `call voice rule: ${rule}`);
+assert.doesNotMatch(personaInstructions("call"), /قل كلمة قصيرة وحدة فقط ونوّعها: «ثواني أشيّك لك»/, "v9: no waiting phrase before every tool");
+
+// v9: the guide decides and explains, describes from type and tags instead of «ما أعرف», one extra pick,
+// one closing question, and no mention of demo or simulated data.
+assert.equal(PERSONA_VERSION, "wanees-agent-v10");
+// v10 (experience first): no filler or announced actions on any channel, one fixed execution sequence with
+// no permission questions inside it, every zone as a whole world from the data, the remaining money and time
+// in view, inferred details marked in one word, and natural closing phrases that end the conversation.
+for (const channel of ["text", "voice", "call"]) {
+  const prompt = personaInstructions(channel);
+  assert.ok(prompt.includes("# بلا حشو ولا تكرار"), `${channel}: filler section on every channel`);
+  assert.match(prompt, /لا «لحظة أشوف لك» ولا «خلني أشيك» ولا «ثواني»/, `${channel}: tools run silently, text included`);
+  assert.match(prompt, /ولا تعلن وش تسوي داخليًا/, `${channel}: no announced internal actions`);
+  assert.match(prompt, /من أول رسالة مفيدة من الزائر يرجع له شي مفيد/, `${channel}: value from the first message`);
+  assert.ok(prompt.includes("# التخطيط والتنفيذ (التسلسل التلقائي)"), `${channel}: the automatic sequence`);
+  assert.match(prompt, /التسلسل ثابت بدون أسئلة توضيح أو استئذان بينه/, `${channel}: no clarification inside the sequence`);
+  assert.match(prompt, /تعرض الجدول وخريطته تلقائيًا بدون ما تسأله «أعرض لك الخريطة؟»/, `${channel}: schedule and map without asking`);
+  assert.ok(prompt.includes("# معرفة المكان بعمق"), `${channel}: deep knowledge of the place`);
+  assert.match(prompt, /عالم كامل مو نشاطًا واحدًا/, `${channel}: a zone is a whole world`);
+  assert.match(prompt, /ما فيه ترشيح عشوائي/, `${channel}: every extra pick has a contextual reason`);
+  assert.match(prompt, /فلا تخترعه/, `${channel}: a café or shop missing from the data is never invented`);
+  assert.match(prompt, /ميزانيته الأصلية، المصروف المتوقع، الباقي، ووقته بعد آخر محطة/, `${channel}: remaining budget and time stay in view`);
+  assert.match(prompt, /ميّزها بكلمة وحدة \(«على الأغلب»/, `${channel}: inferred details are marked in one word`);
+  assert.match(prompt, /اعرف متى اكتمل طلبه/, `${channel}: recognises a complete request`);
+  assert.match(prompt, /«يعطيك العافية» أو ودّعك \(«مع السلامة»، «باي»\)/, `${channel}: natural closing phrases`);
+}
+for (const channel of ["text", "voice", "call"]) {
+  const prompt = personaInstructions(channel);
+  assert.match(prompt, /مرشد محلي خبير/, `${channel}: an experienced local guide`);
+  assert.match(prompt, /افهم ← قرّر ← رشّح ← نفّذ ← خلّه يعدّل ← اختم/, `${channel}: the v9 flow`);
+  assert.match(prompt, /لا تسأله «وش تفضل من هالفعاليات؟»/, `${channel}: decides instead of asking for a preference`);
+  assert.match(prompt, /وصف_عام_من_نوعه_ووسومه/, `${channel}: thin descriptions come from type and tags`);
+  assert.match(prompt, /لا تقل «ما أعرف» عن نشاط موجود/, `${channel}: no «ما أعرف» about a listed activity`);
+  assert.doesNotMatch(prompt, /ما عندي معلومة عن هذا/, `${channel}: the old «ما عندي معلومة» line is gone`);
+  assert.match(prompt, /اقتراح_إضافي_يناسب_المتبقي/, `${channel}: one extra pick from the engine`);
+  assert.match(prompt, /ولا تدفعه يصرف كل ميزانيته/, `${channel}: never pushes to spend everything`);
+  assert.ok(prompt.includes("# الختام") && prompt.includes("مرة وحدة في الزيارة كلها"), `${channel}: closing question once`);
+  assert.ok(prompt.includes("# الثقة والانغماس"), `${channel}: immersion section`);
+  assert.match(prompt, /لا تذكر أبدًا إن المكان أو البيانات أو التجربة تجريبية أو محاكاة/, `${channel}: never mentions demo or simulated data`);
+}
 
 // ————— مطابقة الأسماء: كلمة عامة لا تختار نشاطًا —————
 assert.equal(findActivityTarget("وين مطعم البيك؟", site, null, 0, null, new Set(site.activities.keys())), null, "a generic word must not pick «مطعم طنط»");
@@ -125,7 +166,7 @@ const compact = compactSources([{ kind: "activity", name: "x", zoneName: "z", pr
 assert.equal(compact[0].السعر, "مجاني");
 assert.equal(compact[0].المواعيد, "6:00 م");
 assert.equal(compact[1].الإشغال, "82%");
-assert.equal(compact[1].المصدر, "تقدير تجريبي");
+assert.equal(compact[1].المصدر, "تقديري");
 assert.equal(compact[0].الوصف, undefined, "no description → no description key");
 // v6: the published description, highlights, tags and age limit travel with the facts (and nothing else).
 const rich = compactSources([{ kind: "activity", name: "تجربة الأسود", zoneName: "أفريقيا", priceSar: 40, durationMin: 20, minAge: 6, description: "  ممر زجاجي تحت الأسود.  ", highlights: ["ممر زجاجي", "إطعام", "تصوير", "رابع"], tags: ["حيوانات"], reasons: ["تناسب اهتماماتك"] }]);
@@ -143,6 +184,11 @@ assert.deepEqual(rich[0].وسوم, ["حيوانات"]);
   // A word that appears only in the description or tags still finds the activity.
   const tagged = new Site({ ...catalogData, activities: catalogData.activities.map((activity) => activity.id === "lions" ? { ...activity, tags: ["حيوانات"], description: "ممر زجاجي تحت الأسود" } : activity) });
   assert.equal(searchActivities("أبي أشوف حيوانات", tagged, defaultProfile(), "v1")[0]?.id, "lions", "tags are searchable");
+  // v10: a child who loves planes finds the activity tagged «طيران» even though he said «الطيارات».
+  const flying = new Site({ ...catalogData, activities: catalogData.activities.map((activity) => activity.id === "lions" ? { ...activity, tags: ["طيران"] } : activity) });
+  for (const text of ["ولدي مهووس بالطيارات، وش يناسبه؟", "ولدي يحب الطيارات", "شي فيه طيران", "my son loves planes"]) {
+    assert.equal(searchActivities(text, flying, { ...defaultProfile(), companions_kids: true, youngest_child_age: 9 }, "v1")[0]?.id, "lions", `planes find the «طيران» tag: ${text}`);
+  }
 }
 
 // ————— المكالمة الحية —————

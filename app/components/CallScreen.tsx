@@ -260,6 +260,8 @@ export function CallScreen({ state, mode, working, muted, speakerMuted, said, he
 
         {stage.kind === "plan" && (
           <div className="vc-panel">
+            {/* v9: the route map shows with the schedule, without asking. */}
+            {map && <div className="vc-plan-map" role="region" aria-label="خريطة مسارك">{map}</div>}
             <StopList stops={stage.stops} focus={stage.focus} onStop={onStop ?? undefined} />
             {stage.confirmed
               ? <button type="button" className="vc-primary ghost" onClick={onOpenPlan}><CallIcon name="plan" size={20} /> عرض جدولي</button>

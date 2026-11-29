@@ -150,7 +150,9 @@ async function start() {
 }
 
 async function verify() {
-  const env = { ...process.env, ...parseEnv(join(root, "admin", ".env.local")), WANEES_BASE_URL: VISITOR, WANEES_ADMIN_BASE_URL: ADMIN };
+  // The demo page's access code (app/.env.local) lets the HTTP smoke pass the gate the running app enforces.
+  const demoAccessCode = process.env.WANEES_DEMO_ACCESS_CODE ?? parseEnv(join(root, "app", ".env.local")).WANEES_DEMO_ACCESS_CODE ?? "";
+  const env = { ...process.env, ...parseEnv(join(root, "admin", ".env.local")), WANEES_DEMO_ACCESS_CODE: demoAccessCode, WANEES_BASE_URL: VISITOR, WANEES_ADMIN_BASE_URL: ADMIN };
   const checks = [
     ["Visitor unit and contract suites", npm, ["test"], "app"],
     ["Organizer unit suites", npm, ["test"], "admin"],

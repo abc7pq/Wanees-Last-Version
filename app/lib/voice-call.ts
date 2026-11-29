@@ -1,5 +1,6 @@
 export type VoiceCallState = "idle" | "listening" | "thinking" | "speaking" | "paused" | "error";
-export type VoiceReply = { text: string; needsReview?: boolean };
+/** endsCall: the visitor closed the conversation («لا شكرًا»), so the call ends once the goodbye is spoken. */
+export type VoiceReply = { text: string; needsReview?: boolean; endsCall?: boolean };
 
 export type VoiceRecognition = {
   lang: string;
@@ -20,6 +21,8 @@ type VoiceCallOptions = {
   onHeard: (text: string) => void;
   onReply: (text: string) => void;
   onReview: () => void;
+  /** The call ended itself after a goodbye (persona v9 closing). */
+  onEnded?: () => void;
 };
 
 export function createVoiceCall(options: VoiceCallOptions) {
@@ -67,7 +70,10 @@ export function createVoiceCall(options: VoiceCallOptions) {
       if (!active) return;
       clearTimeout(timer);
       cancelSpeech = null;
-      if (reply.needsReview) {
+      if (reply.endsCall) {
+        end();
+        options.onEnded?.();
+      } else if (reply.needsReview) {
         end();
         options.onReview();
       } else {

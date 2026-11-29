@@ -2908,6 +2908,10 @@ components:
         facts:
           type: object
           description: Only present for `channel = call`.
+        closing:
+          type: boolean
+          enum: [true]
+          description: Present when the visitor ended the conversation («لا شكرًا» after the closing question, «خلاص كذا», or a goodbye). The reply is a goodbye without a question, and a call hangs up after saying it.
         mapView:
           type: object
           description: Read-only command to display the venue map. Null focus means the venue overview, not a guessed destination.

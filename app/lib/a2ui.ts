@@ -68,6 +68,8 @@ export type SurfaceInput = {
   clarifyIntent?: string;
   handoff?: boolean;
   simulatedCrowd?: boolean;
+  /** Persona v9: one extra pick after a fresh plan, as a card with «أضف لمساري» (never added by itself). */
+  extra?: SourceRow | null;
 };
 
 class SurfaceBuilder {
@@ -174,9 +176,13 @@ export function buildAssistantSurface(input: SurfaceInput): A2uiMessage[] | null
     });
   }
 
+  if (input.extra?.kind === "activity" && !cardIntents.has(input.intent)) {
+    rootChildren.push(activityCard(b, input.extra, (b.data.items as unknown[]).length, planIds));
+  }
+
   if (input.intent === "crowd" && input.sources.length) {
     const rows = input.sources.slice(0, 6).map((row, index) => {
-      (b.data.items as unknown[])[index] = { name: String(row.zoneName ?? row.zone), meta: `إشغال ${Math.round(Number(row.level) * 100)}%${row.source === "simulated" ? " · تقدير تجريبي" : ""}` };
+      (b.data.items as unknown[])[index] = { name: String(row.zoneName ?? row.zone), meta: `إشغال ${Math.round(Number(row.level) * 100)}%${row.source === "simulated" ? " · تقديري" : ""}` };
       b.text(`crowd${index}_name`, { "@path": `/items/${index}/name` });
       b.text(`crowd${index}_meta`, { "@path": `/items/${index}/meta` }, "caption");
       return b.add({ id: `crowd${index}`, component: "Row", children: [`crowd${index}_name`, `crowd${index}_meta`], justify: "spaceBetween" });
