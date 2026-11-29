@@ -56,7 +56,7 @@ export function scoreCandidate(
   return s;
 }
 
-function eligible(site: Site, act: Activity, p: Profile): boolean {
+export function eligible(site: Site, act: Activity, p: Profile): boolean {
   if (act.price_known === false || act.eligibility_known === false || p.avoid.includes(act.id)) return false;
   if (p.companions_kids && !act.family) return false;
   if (!fitsVisitor(act, p)) return false;

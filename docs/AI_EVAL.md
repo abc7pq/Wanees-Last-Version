@@ -59,6 +59,15 @@ npm run dev --prefix app            # or any running visitor server with a seede
 npm run ai:agent-eval -- http://localhost:3100 boulevard-world-demo --runs=3 --json=eval.json
 ```
 
+Persona v9 behaviour is checked on every reply: no waiting filler («لحظة أشوف لك», «خلني أشيك»),
+no «وش تفضل؟», no «ما أعرف» about the event in search or explain replies, and no mention of demo,
+simulated, test, catalog or database. The closing question «تبي شي ثاني؟» may appear at most once per
+visit. The `guide-decides` persona starts with no plan and checks that the first reply is a saved plan
+presented as the guide's choice with a reason, and that «لا شكرًا» after the closing question returns
+`closing: true` and a goodbye without a question. The summary adds a behaviour line: replies, the
+share that ask a question, filler count, closing questions and closed conversations (also in `--json`
+as `behaviour`).
+
 `--runs=N` repeats every persona and reports which checks are flaky and which always fail;
 `--only=guardrails,tools` limits the personas; `--json` writes the full report. The summary
 prints latency p50/p95 overall and per intent.

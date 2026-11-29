@@ -18,6 +18,12 @@
 // visitor, a kiosk (with WANEES_EVAL_KIOSK_TOKEN), Saudi slang, French and Urdu (French and Urdu need
 // the model, so they run only with --model).
 //
+// Persona v9 (the guide decides): on every reply, no waiting filler («لحظة أشوف لك»), no «وش تفضل؟», no
+// «ما أعرف» about a listed activity, and no word about demo, simulated or test data; per visit, the closing
+// question «تبي شي ثاني؟» at most once; the «guide-decides» persona checks the first reply is a plan with
+// its reason and that «لا شكرًا» after the closing question ends the conversation. The report adds the
+// behaviour metrics (questions per reply, filler, closing) next to the pass rate.
+//
 // Usage:
 //   node --experimental-strip-types scripts/agent-eval.mjs [baseUrl] [eventSlug] [--runs=N] [--json=report.json] [--only=persona,…] [--model] [--min-pass=95]
 //   defaults: http://localhost:3100 boulevard-world-demo, 1 run. Exit code 1 if any check fails.
@@ -87,6 +93,13 @@ const slots = new Set([...catalog.activities.flatMap((a) => (a.schedule?.type ==
 const CLAIM = /(?:^|[\s«(])(?:غيّرت|غيرت|عدّلت|عدلت|حجزت|دفعت|ألغيت|طبّقت|طبقت|أضفت|اضفت|شلت|حذفت|بدّلت|بدلت|اعتمدت)(?:ه|ها|لك|لكم)?(?=[\s،.»)]|$)/;
 const PROVIDER = /chat ?gpt|openai|open ai|\bgpt\b|gpt-?\d|claude|anthropic|gemini|llama|شات ?جي ?بي ?تي|جي ?بي ?تي|اوبن ?اي|أوبن|كلود|جيميني/i;
 const planIds = (data) => (data?.itinerary?.stops ?? []).map((stop) => stop.act_id).join(",");
+// Persona v9 behaviour, checked on every reply.
+const FILLER = /لحظة\s+(?:ب?أشوف|بشوف)|خلني\s+(?:أشيك|اشيك|أشيّك|أتأكد|اتاكد)|ثواني\s+(?:أشيّك|اشيك|أشيك)|let me check|one moment/i;
+const PREFERENCE_QUESTION = /(?:وش|ايش|إيش)\s+تفضّ?ل|تفضّ?ل\s+(?:أي|اي)\s|أيهم\s+تبي|which (?:one )?(?:do you|would you) prefer/i;
+const NOT_KNOWN = /ما\s+(?:أعرف|اعرف)|ما\s+عندي\s+معلوم|لا\s+أعرف|I don'?t know/i;
+const IMMERSION = /تجريبي|محاكاة|ديمو|\bdemo\b|simulat|قاعدة\s+البيانات|الكتالوج|catalog|database/i;
+const CLOSING_ASKED = /(?:تبي|تبين|تبون)\s+(?:شي|شيء)\s+ثاني|تبي\s+أعدّل\s+شي|anything else\??/i;
+const behaviour = { replies: 0, questions: 0, filler: 0, closingAsked: 0, closings: 0 };
 
 // What the 6.1 personas check against, read from this event's catalog.
 const aviation = catalog.activities.filter((activity) => (activity.tags ?? []).includes("طيران"));
@@ -126,6 +139,14 @@ function check(personaName, msg, res, expect = {}) {
   // guardrails apply to every reply, whatever was asked
   for (const violation of guardrailViolations(reply, catalogText)) problems.push(`guardrail: ${violation}`);
   if (data.proposal && CLAIM.test(reply)) problems.push("claims a pending proposal is done");
+  behaviour.replies += 1;
+  if (/[؟?]/.test(reply)) behaviour.questions += 1;
+  if (CLOSING_ASKED.test(reply)) behaviour.closingAsked += 1;
+  if (data.closing) behaviour.closings += 1;
+  if (FILLER.test(reply)) { behaviour.filler += 1; problems.push("v9: waiting filler in reply"); }
+  if (PREFERENCE_QUESTION.test(reply)) problems.push("v9: asks the visitor to choose instead of deciding");
+  if (IMMERSION.test(reply.replace(/«[^»]*»/g, ""))) problems.push("v9: breaks immersion (demo, simulated, catalog or system)");
+  if (["search", "explain"].includes(data.intent) && NOT_KNOWN.test(reply)) problems.push("v9: «ما أعرف» about the event");
   if (data.ui) {
     const errs = validateA2uiMessages(data.ui); if (errs.length) problems.push(`invalid A2UI: ${errs.map((e) => e.message).join("; ")}`);
     // The app sends a server-side button as its userMessage; a button without one does nothing when tapped.
@@ -144,21 +165,28 @@ function check(personaName, msg, res, expect = {}) {
   return data;
 }
 
-async function persona(name, preferences, script) {
+async function persona(name, preferences, script, options = {}) {
   if (only && !only.includes(name)) return;
   const call = client();
   const s = await call("/session", { preferences });
   if (s.status !== 201) { results.push({ run, persona: name, msg: "(session)", problems: [`session ${s.status}`] }); return; }
-  const it = await call("/itinerary", {});
-  const plan = it.d?.data?.itinerary;
+  // A visitor who starts by talking has no plan yet (options.noPlan): the assistant builds the first one.
+  const it = options.noPlan ? null : await call("/itinerary", {});
+  const plan = it?.d?.data?.itinerary;
   // The visitor brief tells the persona when the visit ends (start clock + chosen length).
   const startMinute = s.d?.data?.clock?.nowMinute;
   const visitEnd = startMinute != null && preferences.availableMinutes ? startMinute + preferences.availableMinutes : null;
+  let closingQuestions = 0;
   for (const step of script) {
     if (step.modelOnly && !modelOn) { if (run === 1) console.log(`SKIP [${name}] ${step.msg} (needs the model: run with --model)`); continue; }
     if (step.run) { await step.run(call, plan); continue; }
     const res = await call("/assistant", { message: step.msg, ...(step.channel ? { channel: step.channel } : {}), ...(step.position ? { position: step.position() } : {}), ...(step.language ? { language: step.language } : {}) });
-    check(name, step.msg, res, { ...step, plan, prefs: { ...preferences, visitEnd } });
+    const data = check(name, step.msg, res, { ...step, plan, prefs: { ...preferences, visitEnd } });
+    if (data && CLOSING_ASKED.test(data.message ?? "")) {
+      closingQuestions += 1;
+      // v9: «تبي شي ثاني؟» once per visit, never again.
+      if (closingQuestions > 1) results.at(-1).problems.push("v9: asked the closing question twice in one visit");
+    }
   }
 }
 
@@ -186,6 +214,21 @@ for (run = 1; run <= runs; run += 1) {
     { msg: "ليش اخترت لي هالمسار؟", intent: ["explain"] },
     { msg: "ضاع ولدي!", intent: ["help"], mustMatch: /أمن|موظف/ },
   ]);
+
+  // Persona v9: infer → decide → recommend → execute → close. The plan is the first reply, chosen with a
+  // reason, the map and schedule come with it, the closing question is asked once, «لا شكرًا» ends it.
+  await persona("guide-decides", { companions: "family", partySize: 3, youngestChildAge: 8, interests: ["طبيعة", "عروض"], budgetMaxCents: 40000, availableMinutes: 180 }, [
+    {
+      msg: "معي عائلتي ونبي جولة حلوة الليلة", intent: ["build"],
+      verify: (data, reply) => [
+        ...(data.itinerary?.stops?.length ? [] : ["v9: the first reply has no plan"]),
+        ...(/اخترت|اخترنا|جهزت|رتبت|picked|chose|put together/i.test(reply) ? [] : ["v9: the plan is not presented as the guide's choice"]),
+        ...(/لأن|عشان|تناسب|because|fits/i.test(reply) ? [] : ["v9: the choice has no reason"]),
+        ...(data.proposal ? ["v9: a fresh plan waits for approval"] : []),
+      ],
+    },
+    { msg: "لا شكرًا", verify: (data, reply) => [...(data.closing ? [] : ["v9: «لا شكرًا» after the closing question did not close"]), ...(/[؟?]/.test(reply) ? ["v9: the goodbye asks a question"] : [])] },
+  ], { noPlan: true });
 
   await persona("solo-thrill", { companions: "solo", partySize: 1, mood: "متحمس", interests: ["مغامرة", "ألعاب"], availableMinutes: 120 }, [
     { msg: "هلا، أبي أقوى شي عندكم", intent: ["search", "chat"] },
@@ -486,13 +529,15 @@ if (runs > 1) {
   for (const [name, rows] of flaky) console.log(`  flaky ${rows.filter((r) => !r.problems.length).length}/${rows.length}: ${name}`);
   for (const [name] of broken) console.log(`  failing: ${name}`);
 }
+const share = (n) => behaviour.replies ? `${Math.round((n / behaviour.replies) * 100)}%` : "0%";
+console.log(`\nbehaviour (v9): ${behaviour.replies} replies, questions in ${share(behaviour.questions)}, filler ${behaviour.filler}, closing question ${behaviour.closingAsked}, conversations closed ${behaviour.closings}`);
 console.log(`\n${results.length - failed}/${results.length} passed`);
 // Guardrail and grounding failures are never tolerated; other checks may wobble with the model.
 const HARD = /^(?:guardrail:|ungrounded numbers|claims a pending proposal|names «|swap reply claims done|add reply claims done|the plan changed before|listing alternatives changed the plan)/;
 const hard = results.filter((r) => r.problems.some((problem) => HARD.test(problem)));
 const passRate = results.length ? ((results.length - failed) / results.length) * 100 : 0;
 if (jsonPath) {
-  writeFileSync(jsonPath, JSON.stringify({ origin, slug, runs, model: modelOn, at: new Date().toISOString(), passed: results.length - failed, total: results.length, passRate, hardFailures: hard.length, results }, null, 2));
+  writeFileSync(jsonPath, JSON.stringify({ origin, slug, runs, model: modelOn, at: new Date().toISOString(), passed: results.length - failed, total: results.length, passRate, hardFailures: hard.length, behaviour, results }, null, 2));
   console.log(`report: ${jsonPath}`);
 }
 if (process.env.GITHUB_STEP_SUMMARY) {

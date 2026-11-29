@@ -294,7 +294,7 @@ const fnCall = (call_id, name, args = {}) => ({ type: "response.output_item.done
 }
 
 {
-  // Silence while a tool runs (live run: 10.7 s before the first word): one short holding phrase is asked for.
+  // Silence while a tool runs (live run: 10.7 s before the first word): one natural word is asked for, never «لحظة أشوف لك».
   const h = harness({}, { fillerMs: 30, deadAirMs: 5_000 });
   h.controller.handle({ type: "session.started" });
   await tick(4_100);
@@ -303,10 +303,25 @@ const fnCall = (call_id, name, args = {}) => ({ type: "response.output_item.done
   await tick(120);
   const fillers = h.sent.filter((event) => event.event_id === "wanees_filler");
   assert.equal(fillers.length, 1, "one filler nudge");
-  assert.match(fillers[0].content, /لحظة أشوف لك/);
+  assert.match(fillers[0].content, /«أبشر»/);
+  assert.match(fillers[0].content, /بدون عبارة انتظار/, "v9: the holding word is not a waiting phrase");
   await tick(120);
   assert.equal(h.sent.filter((event) => event.event_id === "wanees_filler").length, 1, "never twice for one utterance");
+  // v9: tools run silently; a second slow request in the same call gets no second holding word.
+  h.controller.handle(spoke("أنصحك بالدولفيناريوم، عرضه يبدأ بعد شوي"));
+  await tick(1_400);
+  h.controller.handle(said("وكم سعر التلفريك للعائلة كلها؟"));
+  await tick(200);
+  assert.equal(h.sent.filter((event) => event.event_id === "wanees_filler").length, 1, "one holding word per call at most");
   h.controller.stop();
+}
+
+{
+  // v9: «لا شكرًا» right after «تبي شي ثاني؟» is a goodbye; on its own it is not.
+  assert.equal(isFarewellExchange("لا شكرا", "حيّاك الله، استمتع بجولتك!", "اخترت لك جولة من خمس محطات. تبي أعدّل شي أو تبي شي ثاني؟"), true);
+  assert.equal(isFarewellExchange("بس كذا مشكور", "الله يحفظك، استمتعوا الليلة."), true, "a clear «that's all» counts anywhere");
+  assert.equal(isFarewellExchange("لا شكرا", "تمام.", "أنصحك بالدولفيناريوم. أضيفه لك؟"), false, "«لا» to a suggestion is not a goodbye");
+  assert.equal(isFarewellExchange("لا شكرا", "حيّاك الله."), false);
 }
 
 {

@@ -19,6 +19,18 @@ All notable changes to WANEES. Dates are in Asia/Riyadh time.
 
 ## Unreleased
 
+### The guide decides: persona v9 (2026-11-29)
+
+- `wanees-agent-v9`: an experienced local guide who infers, decides, recommends, executes, lets the visitor change it, and closes. The first visit request builds and saves the plan as the guide's choice with its reason («اخترت لك جولة من 5، أولها «…» لأنها تناسب وقتك وميزانيتك»), never «وش تفضل؟». A change to a visit that has started is still a proposal the visitor approves.
+- One extra pick after the plan that fits the time and the group's money left, near where the plan ends, said with its reason («وباقي معك تقريبًا 120 ريال وساعتين…»); never added to the plan unless asked, never pushing to spend it all (`app/lib/proactive-guide.ts`).
+- «تبي أعدّل شي أو تبي شي ثاني؟» once per visit; «لا شكرًا» after it, «خلاص كذا» or a goodbye ends the conversation warmly (`closing: true`), and the call (live or browser speech) hangs up after the goodbye (`app/lib/closing.ts`).
+- Thin or generic descriptions are described from the activity's type, tags and zone instead of «ما أعرف», with no invented feature or number.
+- The live call runs tools silently: no «لحظة أشوف لك» before delegating, and at most one natural holding word per call after 4 s of silence.
+- The call's plan stage shows the route map with the schedule, as a saved plan.
+- Replies no longer mention demo, simulated data or the catalog; estimated crowd reads «تقديري».
+- `npm run catalog:gaps`: per-zone report of missing cafés, shops, photo spots and generic descriptions. Synthetic places live only in the test fixture `app/lib/fixtures/guide-test-venue.ts`.
+- Agent eval: v9 behaviour checks on every reply, a `guide-decides` persona, and a behaviour summary.
+
 ### CI build retry and a server deploy script (2026-11-29)
 
 - Every CI build step retries once: next/font fetches Google Fonts at build time and that sometimes fails on a runner.

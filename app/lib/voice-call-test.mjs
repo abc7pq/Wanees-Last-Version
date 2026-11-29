@@ -82,3 +82,28 @@ assert.equal(silent.microphones[0].aborted, true);
 assert.equal(silent.requests.length, 0);
 
 console.log("voice call lifecycle: multi-turn, hangup, silence, and review passed");
+
+{
+  // v9: «لا شكرًا» after «تبي شي ثاني؟»: the goodbye is spoken, then the call ends by itself.
+  let ended = 0;
+  const spoken = [];
+  const microphones = [];
+  const call = createVoiceCall({
+    createRecognition() { const mic = { start() {}, abort() {} }; microphones.push(mic); return mic; },
+    requestReply: async () => ({ text: "حيّاك الله، استمتع بجولتك!", endsCall: true }),
+    speak(text, done) { spoken.push({ text, done }); return () => {}; },
+    onHeard() {}, onState() {}, onReply() {}, onReview() {},
+    onEnded() { ended += 1; },
+  });
+  call.start();
+  recognize(microphones[0], "لا شكرا");
+  microphones[0].onend();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(spoken[0].text, "حيّاك الله، استمتع بجولتك!");
+  assert.equal(ended, 0, "the goodbye is spoken first");
+  spoken[0].done();
+  assert.equal(ended, 1, "then the call ends");
+  assert.equal(microphones.length, 1, "and the microphone does not reopen");
+}
+console.log("voice call closing tests passed");

@@ -1234,9 +1234,9 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
   const noteCallReply = (data: { intent?: string; itinerary?: Itinerary | null; proposal?: { id?: string } | null; directions?: ChatDirections | null; sources?: AssistantSource[]; mapView?: MapView }) => {
     if (data.mapView) { displayAssistantMap(data.mapView, true); return; }
     if (data.proposal?.id) { setCallStage({ kind: "proposal" }); return; }
-    // A plan the engine just built is shown as a schedule to look at; the confirmation comes after the
-    // visitor says yes and the saved plan has been read back from the server (confirmPlanInCall).
-    if (data.itinerary) { setCallStage({ kind: "plan", confirmed: false }); return; }
+    // v9: a plan that comes with no proposal is already the visitor's active plan (the engine stored it), so
+    // it shows as saved, with its map, without asking. A change to a started visit arrives as a proposal above.
+    if (data.itinerary) { setCallStage({ kind: "plan", confirmed: true }); return; }
     const cards = ["search", "location", "alternatives", "schedule"].includes(data.intent ?? "") && Array.isArray(data.sources)
       ? data.sources.filter((source) => source?.id && source?.name).slice(0, 3) : [];
     // Several options («وش فيه عروض؟») are shown side by side even when the reply also names the nearest
@@ -1303,7 +1303,7 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
         if (fromCall) noteCallReply(data);
         else if (data.mapView) displayAssistantMap(data.mapView);
         // In a call the proposal is answered on the call screen or by voice, so the call keeps listening.
-        return { text: data.message, needsReview: Boolean(data.proposal) && !fromCall };
+        return { text: data.message, needsReview: Boolean(data.proposal) && !fromCall, endsCall: fromCall && Boolean(data.closing) };
       }
       const st = await api("chat", { sessionId, text });
       if (sessionRef.current !== sessionId) return null;
@@ -1426,6 +1426,8 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
       facts: data.facts ?? null,
       ...(data.mapView ? { mapView: data.mapView } : {}),
       proposal: data.proposal ? { pending: true, note: "الاقتراح ظاهر للزائر وينتظر موافقته الصريحة في المكالمة" } : null,
+      ...(data.itinerary?.stops?.length && !data.proposal ? { plan: { saved: true, note: "المسار محفوظ في جدوله ومعروض على الشاشة مع خريطته؛ لا تطلب منه يعتمده" } } : {}),
+      ...(data.closing ? { closing: true, note: "الزائر أنهى طلبه: ودّعه بجملة دافئة بدون سؤال، ثم استدعِ end_call" } : {}),
       handoff: Boolean(data.handoff),
     };
   };
@@ -1578,6 +1580,8 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
       // A change that needs the visitor's yes stays inside the call: the proposal is on the call screen
       // with its two buttons, and the call resumes with one tap after they answer.
       onReview: () => setVoiceState("paused"),
+      // v9: after «لا شكرًا» the goodbye is spoken and the call closes by itself.
+      onEnded: () => closeVoice(),
     });
     voiceCallRef.current = call;
     setVoiceMode("browser");
@@ -2776,6 +2780,8 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
               : callStage.kind === "nav"
               ? <VenueGeoMap stops={it?.stops ?? []} eventSlug={eventSlug} focusId={!mapPath ? callStage.targetId : null} path={mapPath}
                   me={airGuide ? { x: airGuide.x, y: airGuide.y, target: airGuide.target, heading: airGuide.heading ?? null, accuracyM: airGuide.accuracyM ?? null } : null} crowd={liveCrowd} />
+              : callStage.kind === "plan" && it?.stops.length
+              ? <VenueGeoMap stops={it.stops} eventSlug={eventSlug} crowd={liveCrowd} />
               : null}
             onStart={() => void startVoice()}
             onEnd={closeVoice}
