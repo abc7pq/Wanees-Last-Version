@@ -22,6 +22,14 @@ function noStore(response: NextResponse) {
   return response;
 }
 
+// Whether a live call can start at all (a model key is set and the LLM adapter is on). The browser
+// asks before it opens the microphone and sets up WebRTC, so with voice off it goes straight to the
+// browser-speech call instead of a microphone prompt and an ICE wait that end in a 503. No secrets,
+// no session data: only a boolean.
+export async function GET(request: Request) {
+  return noStore(jsonData(request, { available: realtimeAvailable() }));
+}
+
 // يبدأ مكالمة صوتية حية مخصصة لهذا الزائر. GPT-Live (الافتراضي): الخادم ينشئ الجلسة من عرض WebRTC
 // القادم من المتصفح ويرجع رد SDP فقط. نموذج Realtime (احتياطي): يرجع مفتاحًا مؤقتًا (دقيقتان).
 // v7: المكالمة تعرف وش صار في الزيارة (المحطة الحالية والمنتهية، الموقع، آخر الحديث، التقييمات)

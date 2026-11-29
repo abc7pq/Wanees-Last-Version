@@ -1448,8 +1448,14 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
     setVoiceError("");
     setVoiceMuted(false);
     setCallStartedAt((started) => started ?? Date.now());
-    const canRealtime = modeRef.current === "durable" && !isPitch
+    const browserCanRealtime = modeRef.current === "durable" && !isPitch
       && typeof RTCPeerConnection !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
+    // Ask the server first: with live voice off (no model key), skip the microphone prompt and the WebRTC
+    // setup and start the browser-speech call at once. An unreachable check falls through to trying.
+    const canRealtime = browserCanRealtime && await fetch(`/api/v1/events/${encodeURIComponent(eventSlug)}/assistant/call`, { cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((body: { data?: { available?: unknown } } | null) => body?.data?.available !== false)
+      .catch(() => true);
     if (canRealtime) {
       setVoiceState("thinking");
       try {

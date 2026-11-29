@@ -19,6 +19,10 @@ All notable changes to WANEES. Dates are in Asia/Riyadh time.
 
 ## Unreleased
 
+### Voice availability checked before the microphone (2026-11-29)
+
+- `GET /api/v1/events/{slug}/assistant/call` returns `{ available }` only. When live voice is off, the browser now goes straight to the browser-speech call instead of a mic prompt and a WebRTC/ICE wait that ended in a 503. This fixes the WebKit and Firefox call-flow tests.
+
 ### Saudi voice-call fixes from live visitor testing (2026-11-29)
 Found by real GPT-Live calls with simulated Saudi visitors (young father, grandmother, impatient teen, hesitant visitor, a wife taking the phone, formal Arabic) and adversarial pressure.
 - Negation (`lib/negation.ts`): «بس مو زحمة», «مو أكل ولا سوق», «ما أبي …» no longer drive keyword rules. A negated crowd word means "somewhere quiet", negated categories never come back as results, and a negated activity name is never a wish to add it.
