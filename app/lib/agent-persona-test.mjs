@@ -63,11 +63,11 @@ for (const channel of ["text", "voice", "call"]) {
   assert.match(prompt, /لا تحكي قصص/, `${channel}: no stories`);
   assert.doesNotMatch(prompt, /ثم مبادرة وحدة إذا تفيد/, `${channel}: no routine proactive add-on`);
 }
-assert.match(personaInstructions("call"), /الشاشة تعرض الجدول والخريطة لحالها/, "the call explains while the screen shows the schedule and map");
+assert.match(personaInstructions("call"), /الشاشة تعرض الجدول لحاله؛ وبعد ما يعتمده تعرض مساره على الخريطة/, "the call shows the schedule first and the map after adoption");
 assert.match(personaInstructions("call"), /افتح الخريطة[\s\S]*ask_wanees_engine[\s\S]*mapView/, "map commands require the engine result, not a verbal promise");
 for (const channel of ["text", "voice", "call"]) assert.match(personaInstructions(channel), /صوتك وشخصيتك رجل سعودي/, `${channel}: the male Saudi persona`);
-assert.match(personaInstructions("call"), /plan.saved فهي محفوظة في جدوله: لا تطلب منه يعتمدها/, "a saved plan is not put up for approval");
-assert.match(personaInstructions("call"), /لا تقل «أضفت» قبل ما ترجع saved:true/, "nothing is claimed before the system verified it");
+assert.match(personaInstructions("call"), /plan.saved فهي محفوظة في جدوله ويقدر يعدّلها أي وقت: اسأله «أعتمده لك؟» مرة وحدة/, "a saved plan is offered for adoption once, then the map");
+assert.match(personaInstructions("call"), /لا تقل «اعتمدت» أو «أضفت» قبل ما ترجع saved:true/, "nothing is claimed before the system verified it");
 for (const rule of ["# الأداء الصوتي", "الأدوات تشتغل بصمت", "بنبرة هادئة ومطمئنة وواضحة"]) assert.ok(personaInstructions("call").includes(rule), `call voice rule: ${rule}`);
 assert.doesNotMatch(personaInstructions("call"), /قل كلمة قصيرة وحدة فقط ونوّعها: «ثواني أشيّك لك»/, "v9: no waiting phrase before every tool");
 
@@ -85,7 +85,7 @@ for (const channel of ["text", "voice", "call"]) {
   assert.match(prompt, /من أول رسالة مفيدة من الزائر يرجع له شي مفيد/, `${channel}: value from the first message`);
   assert.ok(prompt.includes("# التخطيط والتنفيذ (التسلسل التلقائي)"), `${channel}: the automatic sequence`);
   assert.match(prompt, /التسلسل ثابت بدون أسئلة توضيح أو استئذان بينه/, `${channel}: no clarification inside the sequence`);
-  assert.match(prompt, /تعرض الجدول وخريطته تلقائيًا بدون ما تسأله «أعرض لك الخريطة؟»/, `${channel}: schedule and map without asking`);
+  assert.match(prompt, /الشاشة تعرض الجدول، واسأله مرة وحدة «أعتمده لك؟»؛ إذا اعتمده تعرض الشاشة مساره على الخريطة تلقائيًا/, `${channel}: schedule first, the map after adoption without asking`);
   assert.ok(prompt.includes("# معرفة المكان بعمق"), `${channel}: deep knowledge of the place`);
   assert.match(prompt, /عالم كامل مو نشاطًا واحدًا/, `${channel}: a zone is a whole world`);
   assert.match(prompt, /ما فيه ترشيح عشوائي/, `${channel}: every extra pick has a contextual reason`);

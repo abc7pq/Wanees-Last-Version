@@ -60,7 +60,7 @@ import { kioskPosition } from "@/lib/kiosk";
 import { linkGrantState } from "@/lib/visitor-link";
 import { namedMapTargets, readMapRequest, uniqueMapTarget, type MapView } from "@/lib/map-request";
 import {
-  askedClosingQuestion, CLOSING_QUESTION, closingReply, complementaryFacts, complementaryPick, complementarySentence,
+  ADOPT_QUESTION, askedClosingQuestion, CLOSING_QUESTION, closingReply, complementaryFacts, complementaryPick, complementarySentence,
   guideDescription, isClosingAnswer, isGoodbye, remainingAfterPlan, type ComplementaryPick, type RemainingResources,
 } from "@/lib/proactive-guide";
 
@@ -556,7 +556,10 @@ export async function POST(request: Request, context: Context) {
       remainingForReply = remainingAfterPlan(updatedPlan, planningProfile);
       extraPick = complementaryPick(site, updatedPlan, planningProfile);
     }
-    const closingQuestion = savesNow && updatedPlan.stops.length && !storedContext?.closingAsked ? CLOSING_QUESTION[english ? "en" : "ar"] : null;
+    // In a call the screen shows the schedule first and the visitor adopts it (confirm_plan or a spoken yes)
+    // before the map appears, so the plan turn ends with «أعتمده لك؟» and the closing question waits.
+    const adoptionQuestion = (channel === "call" || channel === "voice") && savesNow && updatedPlan.stops.length ? ADOPT_QUESTION[english ? "en" : "ar"] : null;
+    const closingQuestion = !adoptionQuestion && savesNow && updatedPlan.stops.length && !storedContext?.closingAsked ? CLOSING_QUESTION[english ? "en" : "ar"] : null;
     if (closingQuestion) {
       closingAskedNow = closingQuestion;
       contextToPersist = mergeAssistantContext(contextToPersist, { closingAsked: true, closingPending: true });
@@ -566,7 +569,7 @@ export async function POST(request: Request, context: Context) {
     answer = freshPlan
       ? instantPlanDraft({
         plan: updatedPlan, site, profile: planningProfile, assumptions: planAssumptions(preferencesNow, language), question: followUp(), language,
-        extra: extraPick ? complementarySentence(extraPick, site, english ? "en" : "ar") : null, closingQuestion,
+        extra: extraPick ? complementarySentence(extraPick, site, english ? "en" : "ar") : null, closingQuestion: adoptionQuestion ?? closingQuestion,
       })
       : updatedPlan.stops.length
         ? `بنيت لك مسارًا جديدًا من ${stationsCount(updatedPlan.stops.length)} حسب تفضيلاتك، وتقدر تطلب مني أهدأ أو أرخص أو أقصر.`

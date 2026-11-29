@@ -260,12 +260,14 @@ export function CallScreen({ state, mode, working, muted, speakerMuted, said, he
 
         {stage.kind === "plan" && (
           <div className="vc-panel">
-            {/* v9: the route map shows with the schedule, without asking. */}
-            {map && <div className="vc-plan-map" role="region" aria-label="خريطة مسارك">{map}</div>}
-            <StopList stops={stage.stops} focus={stage.focus} onStop={onStop ?? undefined} />
-            {stage.confirmed
-              ? <button type="button" className="vc-primary ghost" onClick={onOpenPlan}><CallIcon name="plan" size={20} /> عرض جدولي</button>
-              : <button type="button" className="vc-primary" disabled={stage.busy} onClick={onConfirmPlan}><CallIcon name="plan" size={20} /> أضيف الخطة إلى جدولي</button>}
+            {/* First the schedule the guide picked; once the visitor adopts it, the route on the map takes its place. */}
+            {stage.confirmed ? <>
+              {map && <div className="vc-plan-map" role="region" aria-label="خريطة مسارك">{map}</div>}
+              <button type="button" className="vc-primary ghost" onClick={onOpenPlan}><CallIcon name="plan" size={20} /> عرض جدولي</button>
+            </> : <>
+              <StopList stops={stage.stops} focus={stage.focus} onStop={onStop ?? undefined} />
+              <button type="button" className="vc-primary" disabled={stage.busy} onClick={onConfirmPlan}><CallIcon name="check" size={20} /> اعتمد المسار وورّني على الخريطة</button>
+            </>}
           </div>
         )}
 
