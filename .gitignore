@@ -23,6 +23,3 @@ prisma/generated/
 # Local QA output
 .qa-logs/
 
-# Local database dumps (organizer hashes, session tokens): never in Git
-/database-backup/
-*.dump
