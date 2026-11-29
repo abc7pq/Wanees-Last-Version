@@ -19,6 +19,10 @@ All notable changes to WANEES. Dates are in Asia/Riyadh time.
 
 ## Unreleased
 
+### The assistant no longer says a plan that fits is too long (2026-11-29)
+
+- The reply composer now gets the plan's real length (from/to, minutes) and whether it fits the visitor's time, and it may suggest shortening only when it does not fit. Before, it saw only start times and claimed a 120-minute plan for «ساعتين» ran over.
+
 ### Venue hours questions stay venue answers (2026-11-29)
 
 - «what time does the park close?» / «متى يسكر المكان؟» names the venue, so a fuzzy activity match no longer turns it into an activity search («park close» isn't listed). The sample-festival agent eval is back to 57/57.

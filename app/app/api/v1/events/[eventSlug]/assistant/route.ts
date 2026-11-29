@@ -992,6 +992,14 @@ export async function POST(request: Request, context: Context) {
     ...(warnings.length ? { تنبيهات: "بيانات الزحام تقديرية من العرض التجريبي" } : {}),
     ...(pendingDiff ? { اقتراح_بانتظار_موافقة_الزائر: { يضيف: pendingDiff.added.map((item) => item.name), يشيل: pendingDiff.removed.map((item) => item.name), يغير_موعد: pendingDiff.moved.map((item) => item.name) } } : {}),
     ...(updatedPlan && (!latest || applyDirectly) ? { مسار_جديد_محفوظ: updatedPlan.stops.map((stop) => `${String(Math.floor(stop.start / 60)).padStart(2, "0")}:${String(stop.start % 60).padStart(2, "0")} ${stop.name}`) } : {}),
+    // The plan's real length and whether it fits the visitor's time, computed here: the model only saw start
+    // times and guessed that a 120-minute plan for «ساعتين» ran over.
+    ...(updatedPlan?.stops.length ? (() => {
+      const stops = updatedPlan.stops;
+      const span = stops[stops.length - 1].end - stops[0].start;
+      const available = profile.duration_min ?? null;
+      return { مدة_المسار: { من: clockText(stops[0].start), إلى: clockText(stops[stops.length - 1].end), بالدقائق: span, وقت_الزائر_بالدقائق: available, يناسب_وقت_الزائر: available == null ? null : span <= available } };
+    })() : {}),
     ...(nextAfter ? { المحطة_التالية: nextAfter.name } : {}),
     ...(directionsBrief ? { اتجاهات_المشي: { من: directionsBrief.originName, إلى: directionsBrief.targetName, دقائق_المشي: directionsBrief.totalWalkMin, مرورًا_بـ: directionsBrief.via, تجنبنا_زحمة: directionsBrief.avoided, زحمة_على_الطريق: directionsBrief.crowdedOnRoute } } : {}),
     ...(decision.intent === "help" ? { تحويل_للمشغل: "تم فتح بلاغ لفريق العمليات" } : {}),
