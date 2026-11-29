@@ -9,6 +9,7 @@ type Stop = { act_id: string; zone: string; start: number; end: number; walk_min
 type Itinerary = { stops: Stop[]; unfulfilled: string[]; explanations: string[]; total_cost: number };
 type State = { sessionId: string; itineraryId?: string; itinerary: Itinerary | null; now: number; nowText: string; demoMode: boolean };
 type Msg = { role: "agent"; text: string };
+type ViewTransitionLike = { ready?: Promise<unknown>; finished?: Promise<unknown>; updateCallbackDone?: Promise<unknown> } | undefined;
 type AssistantSource = { id: string; name: string; zone?: string; zoneName?: string; durationMin?: number; priceSar?: number; eligibilityKnown?: boolean; sourceRef: string; kind?: "activity" | "location" | "zone"; x?: number; y?: number; type?: string; description?: string; reasons?: string[] };
 type ChatDirections = { targetId: string; targetName: string; totalWalkMin: number; avoided: string[]; crowdedOnRoute: string[] };
 type ChatMsg = { role: "agent" | "user" | "typing"; text: string; options?: AssistantSource[]; ui?: A2uiMessage[] | null; handoff?: boolean; directions?: ChatDirections | null; plan?: Stop[] | null };
@@ -415,9 +416,12 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
   const selectTab = useCallback((tab: VisitorTabId) => {
     // Audit 2.5: a short cross-fade between screens like a native tab bar, where the browser supports
     // View Transitions and the visitor has not asked for reduced motion. The bars stay put (CSS).
-    const doc = typeof document === "undefined" ? null : document as Document & { startViewTransition?: (update: () => void) => unknown };
-    if (doc?.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      doc.startViewTransition(() => flushSync(() => setActiveTab(tab)));
+    // A hidden page renders no frames, so a transition would hold the tab change back until the next one.
+    const doc = typeof document === "undefined" ? null : document as Document & { startViewTransition?: (update: () => void) => ViewTransitionLike };
+    if (doc?.startViewTransition && !doc.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const transition = doc.startViewTransition(() => flushSync(() => setActiveTab(tab)));
+      // A quick second tap skips the running transition and rejects its promises; the tab still changes.
+      for (const step of [transition?.ready, transition?.finished, transition?.updateCallbackDone]) step?.catch(() => {});
     } else {
       setActiveTab(tab);
     }
