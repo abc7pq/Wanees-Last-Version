@@ -9,7 +9,7 @@ Two files from the local PostgreSQL database `wanees` (localhost:5432, user `wan
 
 Checked when it was made: all 39 `wanees_v11` tables have the same row count in the dump as in the live database (1,298 rows).
 
-The database password is not in these files. It is in `DATABASE_URL` in `.env`, `app/.env.local` and `admin/.env.local`.
+Organizer logins for the restored data are in [../CREDENTIALS.md](../CREDENTIALS.md). The database password is not in these files. It is in `DATABASE_URL` in `.env`, `app/.env.local` and `admin/.env.local`.
 
 ## Restore
 
