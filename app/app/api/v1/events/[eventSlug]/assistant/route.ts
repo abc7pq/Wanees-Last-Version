@@ -382,7 +382,10 @@ export async function POST(request: Request, context: Context) {
   // The venue's own name («متى يفتح بوليفارد؟») is removed first, so it never matches «بوليفارد لاجون».
   const venueWords = new Set(normalizeArabicText(catalogResult.catalog.site.name).split(" ").filter((word) => word.length >= 3));
   const withoutVenue = visitorMessage.split(/\s+/).filter((word) => !venueWords.has(normalizeArabicText(word).replace(/[؟?!.,،]/g, ""))).join(" ");
-  if (decision.intent === "faq" && !typedProposalDecision && !venueFaqTopics(visitorMessage).includes("weather")
+  // «what time does the park close?» / «متى يسكر المكان؟» names the venue itself: never a fuzzy activity match.
+  const asksAboutVenue = /\b(?:the (?:park|venue|festival|event|place|season)|you)\b/i.test(visitorMessage)
+    || /(?:^| )(?:المكان|الفعاليه|المهرجان|الموسم|البارك)(?: |$)/.test(normalizeArabicText(visitorMessage).replace(/[؟?!.,،]/g, " "));
+  if (decision.intent === "faq" && !typedProposalDecision && !venueFaqTopics(visitorMessage).includes("weather") && !asksAboutVenue
     && (findActivityTarget(withoutVenue, site, null, nowMin, null, new Set(site.activities.keys())) ?? fuzzyActivityTarget(withoutVenue, site))) {
     decision = { ...decision, intent: "search", tool: "search_event_content", needsClarification: false };
   }

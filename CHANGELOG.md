@@ -19,6 +19,10 @@ All notable changes to WANEES. Dates are in Asia/Riyadh time.
 
 ## Unreleased
 
+### Venue hours questions stay venue answers (2026-11-29)
+
+- «what time does the park close?» / «متى يسكر المكان؟» names the venue, so a fuzzy activity match no longer turns it into an activity search («park close» isn't listed). The sample-festival agent eval is back to 57/57.
+
 ### Visit start lands on the plan even on the fallback path (2026-11-29)
 
 - When the durable start fails and the app builds the on-device plan, it now opens «مساري» like the durable path, instead of leaving the visitor on the home screen.
