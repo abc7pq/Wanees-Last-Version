@@ -727,7 +727,9 @@ function VisitorGuide({ eventSlug: suppliedEventSlug, allowLegacyFallback: suppl
         // the in-memory demo plan from it. Still no questionnaire.
         modeRef.current = "legacy";
         await startLegacyFromText(text, saved ?? null);
+        // Same landing as the durable start: the plan the visitor just asked for, not the home screen.
         if (options.call) openCallAfterStart();
+        else selectTab("itinerary");
         return;
       }
       setOpeningError("تعذر بدء زيارتك الآن. تحقّق من الاتصال وحاول مرة ثانية.");

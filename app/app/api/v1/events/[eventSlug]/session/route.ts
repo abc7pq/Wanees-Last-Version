@@ -29,7 +29,7 @@ export async function POST(request: Request, context: Context) {
     : null;
   const rate = await enforceRateLimit(request, kioskDevice
     ? { scope: `session:kiosk:${kioskDevice.id}`, limit: 30 }
-    : { scope: `session:create:${eventSlug}`, limit: 20 });
+    : { scope: `session:create:${eventSlug}`, limit: 60 });
   if (!rate.allowed) {
     const response = jsonError(request, "RATE_LIMITED", "تم تجاوز عدد محاولات بدء الزيارة. حاول بعد قليل.", 429);
     response.headers.set("retry-after", String(rate.retryAfterSeconds));

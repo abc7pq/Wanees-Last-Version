@@ -19,6 +19,11 @@ All notable changes to WANEES. Dates are in Asia/Riyadh time.
 
 ## Unreleased
 
+### Visit start lands on the plan even on the fallback path (2026-11-29)
+
+- When the durable start fails and the app builds the on-device plan, it now opens «مساري» like the durable path, instead of leaving the visitor on the home screen.
+- New visits per IP per event go from 20 to 60 a minute: visitors at a venue often share one Wi-Fi IP. This was also the cause of the intermittent Chromium failures in responsive.spec and mobile-app.spec.
+
 ### Voice availability checked before the microphone (2026-11-29)
 
 - `GET /api/v1/events/{slug}/assistant/call` returns `{ available }` only. When live voice is off, the browser now goes straight to the browser-speech call instead of a mic prompt and a WebRTC/ICE wait that ended in a 503. This fixes the WebKit and Firefox call-flow tests.
