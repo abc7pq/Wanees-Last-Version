@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 // The approved call design, end to end, on the browser-speech call (no model key needed): the visitor
-// says one sentence, the engine's plan appears as a schedule inside the call, a spoken «اعتمدها» is
-// confirmed only once the plan reads back from the database, and «عرض جدولي» opens مساري with the
-// call still running.
+// says one sentence, the engine picks and saves the plan (persona v9: no approval step for a first plan),
+// the call shows it as a schedule with its route map, the database has it, and «عرض جدولي» opens مساري
+// with the call still running.
 const visitor = process.env.WANEES_BASE_URL ?? "http://127.0.0.1:3100";
 const slug = "boulevard-world-demo";
 
@@ -39,7 +39,7 @@ async function say(page, text) {
   await page.waitForFunction(() => Boolean(window.__utter), null, { timeout: 40_000 });
 }
 
-test("a call plans from one sentence, saves on a spoken yes, and keeps running behind مساري", async ({ page }) => {
+test("a call plans from one sentence, shows the saved plan with its map, and keeps running behind مساري", async ({ page }) => {
   test.setTimeout(120_000);
   await scriptSpeech(page);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -59,15 +59,11 @@ test("a call plans from one sentence, saves on a spoken yes, and keeps running b
   const stops = call.getByRole("list", { name: "محطات الخطة" });
   await expect(stops).toBeVisible();
   expect(await stops.getByRole("listitem").count()).toBeGreaterThan(1);
-  const approve = call.getByRole("button", { name: "أضيف الخطة إلى جدولي" });
-  await expect(approve).toBeVisible();
-  // Nothing claims success yet.
-  await expect(call.getByText("تمت إضافة خطتكم إلى مساري")).toHaveCount(0);
-
-  await page.evaluate(() => window.__done());
-  await say(page, "تمام اعتمدها");
-  await expect(call.getByRole("heading", { name: "تمت إضافة خطتكم إلى مساري" })).toBeVisible();
-  // The confirmation stands on the stored plan, not on the words.
+  // The route map comes with the schedule, without asking, and the plan is already the visitor's.
+  await expect(call.getByRole("region", { name: "خريطة مسارك" })).toBeVisible();
+  await expect(call.getByRole("button", { name: "أضيف الخطة إلى جدولي" })).toHaveCount(0);
+  await expect(call.getByRole("button", { name: "عرض جدولي" })).toBeVisible();
+  // «Saved» stands on the stored plan, not on the words.
   const stored = await page.evaluate(async (event) => {
     const response = await fetch(`/api/v1/events/${event}/itinerary`, { credentials: "same-origin" });
     return response.ok ? response.json() : null;

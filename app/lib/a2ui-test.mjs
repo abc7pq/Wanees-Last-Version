@@ -59,7 +59,7 @@ assert.deepEqual(validateA2uiMessages(clarifyAdd), []);
 assert.equal(processA2uiMessages(clarifyAdd).components.get("choice0").action.event.userMessage, "أضف «أ» لمساري");
 const crowd = buildAssistantSurface({ surfaceId: "s_crowd", intent: "crowd", sources: [{ zone: "lagoon", zoneName: "البحيرة", level: 0.82, source: "simulated" }] });
 const crowdSurface = processA2uiMessages(crowd);
-assert.equal(resolveDynamic(crowdSurface.components.get("crowd0_meta").text, crowdSurface.data), "إشغال 82% · تقدير تجريبي");
+assert.equal(resolveDynamic(crowdSurface.components.get("crowd0_meta").text, crowdSurface.data), "إشغال 82% · تقديري");
 const handoff = buildAssistantSurface({ surfaceId: "s_h", intent: "help", sources: [], handoff: true });
 assert.deepEqual(validateA2uiMessages(handoff), []);
 assert.equal(buildAssistantSurface({ surfaceId: "s_none", intent: "chat", sources: [activity("x", "x")] }), null, "small talk carries no surface");

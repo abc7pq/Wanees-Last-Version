@@ -79,6 +79,8 @@ export interface AgentResponse {
   facts?: Record<string, unknown>;
   /** Present when the answer came from a linked phone visit. */
   linked?: { scope: "read" };
+  /** The visitor ended the conversation («لا شكرًا» after «تبي شي ثاني؟», «خلاص كذا», a goodbye): a call hangs up. */
+  closing?: true;
 }
 
 /**

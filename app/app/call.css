@@ -91,6 +91,11 @@ dialog.visitor-dialog.bottom-sheet.call-dialog {
 .vc-panel { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; padding: 0 16px 4px; animation: vc-in 0.35s ease both; }
 
 /* the plan as a visual schedule */
+/* v9: the plan stage shows its route map above the stops, automatically. */
+.vc-plan-map { position: relative; flex: none; height: clamp(150px, 28vh, 240px); border-radius: 18px; overflow: hidden; background: #ece7fd; box-shadow: 0 6px 16px rgba(74, 40, 160, 0.14); animation: vc-in 0.35s ease both; }
+.vc-plan-map > *, .vc-plan-map .geo-map-container, .vc-plan-map .map-card, .vc-plan-map .pm-map { height: 100% !important; min-height: 0 !important; border-radius: 0 !important; margin: 0 !important; }
+.vc-plan-map .pm-legend, .vc-plan-map .pm-notice, .vc-plan-map .pm-segment, .vc-plan-map .pm-tools { display: none; }
+.vc-plan-map .leaflet-container { background: #ece7fd !important; }
 .vc-stops { list-style: none; margin: 0; padding: 2px; display: grid; gap: 8px; align-content: start; overflow-y: auto; min-height: 0; scrollbar-width: none; }
 .vc-stops::-webkit-scrollbar { display: none; }
 .vc-stops li { animation: vc-rise 0.4s ease both; animation-delay: calc(var(--i) * 0.14s); }

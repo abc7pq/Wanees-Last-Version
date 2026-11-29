@@ -49,8 +49,10 @@ export function conversationPlanIntent(input: {
 }
 
 /**
- * The instant plan in words, built from the engine result: the number of stops, the first stop
- * with the engine's reason, the assumptions still in force, and the one question if any.
+ * The instant plan in words, built from the engine result (persona v9: infer, decide, recommend, then
+ * one question): the stops the guide chose and why, the assumptions still in force, one extra pick that
+ * fits the time and money left (or, failing that, the one conditional age line), and the closing
+ * question once per visit.
  */
 export function instantPlanDraft(input: {
   plan: Itinerary;
@@ -60,6 +62,10 @@ export function instantPlanDraft(input: {
   question: string | null;
   language: ReplyLanguage;
   replanned?: boolean;
+  /** One sentence for an extra pick that fits what is left (`complementarySentence`). */
+  extra?: string | null;
+  /** «تبي أعدّل شي أو تبي شي ثاني؟», only the first time in a visit. */
+  closingQuestion?: string | null;
 }) {
   const en = input.language !== "ar";
   const first = input.plan.stops[0];
@@ -69,13 +75,18 @@ export function instantPlanDraft(input: {
       : "ما قدرت أبني جولة صالحة ضمن الوقت والقيود الحالية. زد الوقت أو الميزانية وأجرب لك مرة ثانية.";
   }
   const activity = input.site.activities.get(first.act_id);
-  const reason = activity ? fitReasons(activity, input.profile, en ? "en" : "ar")[0] : undefined;
+  // Every plan fits the visitor's time (and budget, when one was given) by construction: that is the
+  // reason when no one in the party named a taste the first stop answers.
+  const fallbackReason = en
+    ? input.profile.budget != null ? "to fit your time and budget" : "to fit your time"
+    : input.profile.budget != null ? "لأنها تناسب وقتك وميزانيتك" : "لأنها تناسب وقتك";
+  const reason = (activity ? fitReasons(activity, input.profile, en ? "en" : "ar")[0] : undefined) ?? fallbackReason;
   const firstName = en ? activity?.name_en ?? first.name : first.name;
   const opening = en
-    ? `${input.replanned ? "Updated your plan" : "Here's your plan"}: ${input.plan.stops.length} stop${input.plan.stops.length === 1 ? "" : "s"}, starting with «${firstName}»${reason ? ` ${reason}` : ""}.`
-    : `${input.replanned ? "حدّثت جولتك" : "جهزت لك جولة"} من ${stationsCount(input.plan.stops.length)}، أولها «${first.name}»${reason ? ` ${reason}` : ""}.`;
+    ? `${input.replanned ? "I updated your plan" : "I picked your plan"}: ${input.plan.stops.length} stop${input.plan.stops.length === 1 ? "" : "s"}, starting with «${firstName}» ${reason}.`
+    : `${input.replanned ? "حدّثت جولتك" : "اخترت لك جولة"} من ${stationsCount(input.plan.stops.length)}، أولها «${first.name}» ${reason}.`;
   const assumed = assumptionLine(input.assumptions, input.language === "ar" ? "ar" : "en");
-  return [opening, assumed ? `${assumed}.` : null, input.question].filter(Boolean).join(" ");
+  return [opening, assumed ? `${assumed}.` : null, input.extra ?? input.question, input.closingQuestion].filter(Boolean).join(" ");
 }
 
 const WHO_PHRASE_AR: Record<string, string> = { self: "إنك تحب", group: "إنكم تحبون", son: "إن ولدك يحب", daughter: "إن بنتك تحب", child: "إن عيالك يحبون", partner: "إن شريكك يحب", friends: "إن ربعك يحبون" };

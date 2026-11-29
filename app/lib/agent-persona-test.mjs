@@ -63,11 +63,31 @@ for (const channel of ["text", "voice", "call"]) {
   assert.match(prompt, /لا تحكي قصص/, `${channel}: no stories`);
   assert.doesNotMatch(prompt, /ثم مبادرة وحدة إذا تفيد/, `${channel}: no routine proactive add-on`);
 }
-assert.match(personaInstructions("call"), /والشاشة تعرض الخريطة والمحطات/, "the call explains while the screen shows");
+assert.match(personaInstructions("call"), /الشاشة تعرض الجدول والخريطة لحالها/, "the call explains while the screen shows the schedule and map");
 assert.match(personaInstructions("call"), /افتح الخريطة[\s\S]*ask_wanees_engine[\s\S]*mapView/, "map commands require the engine result, not a verbal promise");
 for (const channel of ["text", "voice", "call"]) assert.match(personaInstructions(channel), /صوتك وشخصيتك رجل سعودي/, `${channel}: the male Saudi persona`);
-assert.match(personaInstructions("call"), /استدعِ confirm_plan، وبعد ما ترجع saved:true/, "the plan is confirmed aloud only after the system verified it");
-for (const rule of ["# الأداء الصوتي", "لا تكرري نفس عبارة الانتظار", "بنبرة هادئة ومطمئنة وواضحة"]) assert.ok(personaInstructions("call").includes(rule), `call voice rule: ${rule}`);
+assert.match(personaInstructions("call"), /plan.saved فهي محفوظة في جدوله: لا تطلب منه يعتمدها/, "a saved plan is not put up for approval");
+assert.match(personaInstructions("call"), /لا تقل «أضفت» قبل ما ترجع saved:true/, "nothing is claimed before the system verified it");
+for (const rule of ["# الأداء الصوتي", "الأدوات تشتغل بصمت", "بنبرة هادئة ومطمئنة وواضحة"]) assert.ok(personaInstructions("call").includes(rule), `call voice rule: ${rule}`);
+assert.doesNotMatch(personaInstructions("call"), /قل كلمة قصيرة وحدة فقط ونوّعها: «ثواني أشيّك لك»/, "v9: no waiting phrase before every tool");
+
+// v9: the guide decides and explains, describes from type and tags instead of «ما أعرف», one extra pick,
+// one closing question, and no mention of demo or simulated data.
+assert.equal(PERSONA_VERSION, "wanees-agent-v9");
+for (const channel of ["text", "voice", "call"]) {
+  const prompt = personaInstructions(channel);
+  assert.match(prompt, /مرشد محلي خبير/, `${channel}: an experienced local guide`);
+  assert.match(prompt, /افهم ← قرّر ← رشّح ← نفّذ ← خلّه يعدّل ← اختم/, `${channel}: the v9 flow`);
+  assert.match(prompt, /لا تسأله «وش تفضل من هالفعاليات؟»/, `${channel}: decides instead of asking for a preference`);
+  assert.match(prompt, /وصف_عام_من_نوعه_ووسومه/, `${channel}: thin descriptions come from type and tags`);
+  assert.match(prompt, /لا تقل «ما أعرف» عن نشاط موجود/, `${channel}: no «ما أعرف» about a listed activity`);
+  assert.doesNotMatch(prompt, /ما عندي معلومة عن هذا/, `${channel}: the old «ما عندي معلومة» line is gone`);
+  assert.match(prompt, /اقتراح_إضافي_يناسب_المتبقي/, `${channel}: one extra pick from the engine`);
+  assert.match(prompt, /ولا تدفعه يصرف كل ميزانيته/, `${channel}: never pushes to spend everything`);
+  assert.ok(prompt.includes("# الختام") && prompt.includes("مرة وحدة في الزيارة كلها"), `${channel}: closing question once`);
+  assert.ok(prompt.includes("# الثقة والانغماس"), `${channel}: immersion section`);
+  assert.match(prompt, /لا تذكر أبدًا إن المكان أو البيانات أو التجربة تجريبية أو محاكاة/, `${channel}: never mentions demo or simulated data`);
+}
 
 // ————— مطابقة الأسماء: كلمة عامة لا تختار نشاطًا —————
 assert.equal(findActivityTarget("وين مطعم البيك؟", site, null, 0, null, new Set(site.activities.keys())), null, "a generic word must not pick «مطعم طنط»");
@@ -125,7 +145,7 @@ const compact = compactSources([{ kind: "activity", name: "x", zoneName: "z", pr
 assert.equal(compact[0].السعر, "مجاني");
 assert.equal(compact[0].المواعيد, "6:00 م");
 assert.equal(compact[1].الإشغال, "82%");
-assert.equal(compact[1].المصدر, "تقدير تجريبي");
+assert.equal(compact[1].المصدر, "تقديري");
 assert.equal(compact[0].الوصف, undefined, "no description → no description key");
 // v6: the published description, highlights, tags and age limit travel with the facts (and nothing else).
 const rich = compactSources([{ kind: "activity", name: "تجربة الأسود", zoneName: "أفريقيا", priceSar: 40, durationMin: 20, minAge: 6, description: "  ممر زجاجي تحت الأسود.  ", highlights: ["ممر زجاجي", "إطعام", "تصوير", "رابع"], tags: ["حيوانات"], reasons: ["تناسب اهتماماتك"] }]);
